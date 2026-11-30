@@ -41,8 +41,6 @@ import {
   Check,
   Eye,
   Sliders,
-  Sparkles,
-  Layers,
   X,
   Info,
 } from "lucide-react";
@@ -134,18 +132,30 @@ export function TemplateCustomizerDialog({
   }, [fontUrl]);
 
   const isCustomized = useMemo(() => {
-    const isFontChanged = (titleFont !== "default" && titleFont !== defaultTitleFont) ||
-                          (subtitleFont !== "default" && subtitleFont !== defaultSubFont);
-    const isSizeChanged = titleSizeNum !== defaultTitleSizeNum || subtitleSizeNum !== defaultSubSizeNum;
+    const isFontChanged =
+      (titleFont !== "default" && titleFont !== defaultTitleFont) ||
+      (subtitleFont !== "default" && subtitleFont !== defaultSubFont);
+    const isSizeChanged =
+      titleSizeNum !== defaultTitleSizeNum ||
+      subtitleSizeNum !== defaultSubSizeNum;
     return Boolean(isFontChanged || isSizeChanged);
-  }, [titleFont, subtitleFont, titleSizeNum, subtitleSizeNum, defaultTitleFont, defaultSubFont, defaultTitleSizeNum, defaultSubSizeNum]);
+  }, [
+    titleFont,
+    subtitleFont,
+    titleSizeNum,
+    subtitleSizeNum,
+    defaultTitleFont,
+    defaultSubFont,
+    defaultTitleSizeNum,
+    defaultSubSizeNum,
+  ]);
 
   const hasSavedConfig = Boolean(
     fontConfig &&
-    ((fontConfig.titleFont && fontConfig.titleFont !== "default") ||
-      (fontConfig.subtitleFont && fontConfig.subtitleFont !== "default") ||
-      fontConfig.titleSize ||
-      fontConfig.subtitleSize)
+      ((fontConfig.titleFont && fontConfig.titleFont !== "default") ||
+        (fontConfig.subtitleFont && fontConfig.subtitleFont !== "default") ||
+        fontConfig.titleSize ||
+        fontConfig.subtitleSize)
   );
 
   const handleApply = () => {
@@ -155,15 +165,27 @@ export function TemplateCustomizerDialog({
     const isDefaultSubSize = subtitleSizeNum === defaultSubSizeNum;
 
     if (isDefaultTitleFont && isDefaultTitleSize && isDefaultSubFont && isDefaultSubSize) {
-      // Revert completely to native template default
       onSave(null);
     } else {
-      onSave({
-        titleFont: titleFont !== "default" ? titleFont : undefined,
-        titleSize: `${titleSizeNum}px`,
-        subtitleFont: subtitleFont !== "default" ? subtitleFont : undefined,
-        subtitleSize: `${subtitleSizeNum}px`,
-      });
+      const cleanConfig: TemplateFontConfig = {};
+      if (titleFont && titleFont !== "default" && titleFont !== defaultTitleFont) {
+        cleanConfig.titleFont = titleFont;
+      }
+      if (titleSizeNum !== defaultTitleSizeNum) {
+        cleanConfig.titleSize = `${titleSizeNum}px`;
+      }
+      if (subtitleFont && subtitleFont !== "default" && subtitleFont !== defaultSubFont) {
+        cleanConfig.subtitleFont = subtitleFont;
+      }
+      if (subtitleSizeNum !== defaultSubSizeNum) {
+        cleanConfig.subtitleSize = `${subtitleSizeNum}px`;
+      }
+
+      if (Object.keys(cleanConfig).length > 0) {
+        onSave(cleanConfig);
+      } else {
+        onSave(null);
+      }
     }
     setOpen(false);
   };

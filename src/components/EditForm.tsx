@@ -176,14 +176,19 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
 
       // Populate custom fonts if present, otherwise null for native defaults
       if (loadedData.fontConfig) {
-        setFontConfig(loadedData.fontConfig);
+        const cleanLoaded: TemplateFontConfig = {};
+        if (loadedData.fontConfig.titleFont) cleanLoaded.titleFont = loadedData.fontConfig.titleFont;
+        if (loadedData.fontConfig.titleSize) cleanLoaded.titleSize = loadedData.fontConfig.titleSize;
+        if (loadedData.fontConfig.subtitleFont) cleanLoaded.subtitleFont = loadedData.fontConfig.subtitleFont;
+        if (loadedData.fontConfig.subtitleSize) cleanLoaded.subtitleSize = loadedData.fontConfig.subtitleSize;
+        setFontConfig(Object.keys(cleanLoaded).length > 0 ? cleanLoaded : null);
       } else if (loadedData.titleFont || loadedData.subtitleFont || loadedData.titleSize || loadedData.subtitleSize) {
-        setFontConfig({
-          titleFont: loadedData.titleFont || undefined,
-          titleSize: loadedData.titleSize || undefined,
-          subtitleFont: loadedData.subtitleFont || undefined,
-          subtitleSize: loadedData.subtitleSize || undefined,
-        });
+        const cleanLoaded: TemplateFontConfig = {};
+        if (loadedData.titleFont) cleanLoaded.titleFont = loadedData.titleFont;
+        if (loadedData.titleSize) cleanLoaded.titleSize = loadedData.titleSize;
+        if (loadedData.subtitleFont) cleanLoaded.subtitleFont = loadedData.subtitleFont;
+        if (loadedData.subtitleSize) cleanLoaded.subtitleSize = loadedData.subtitleSize;
+        setFontConfig(Object.keys(cleanLoaded).length > 0 ? cleanLoaded : null);
       } else {
         setFontConfig(null);
       }
@@ -367,23 +372,37 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
       const currentConfigStr = JSON.stringify(fontConfig || null);
       const loadedConfigStr = JSON.stringify(
         loadedData.fontConfig ||
-        (loadedData.titleFont || loadedData.subtitleFont
+        (loadedData.titleFont || loadedData.subtitleFont || loadedData.titleSize || loadedData.subtitleSize
           ? {
-              titleFont: loadedData.titleFont || undefined,
-              titleSize: loadedData.titleSize || undefined,
-              subtitleFont: loadedData.subtitleFont || undefined,
-              subtitleSize: loadedData.subtitleSize || undefined,
+              ...(loadedData.titleFont ? { titleFont: loadedData.titleFont } : {}),
+              ...(loadedData.titleSize ? { titleSize: loadedData.titleSize } : {}),
+              ...(loadedData.subtitleFont ? { subtitleFont: loadedData.subtitleFont } : {}),
+              ...(loadedData.subtitleSize ? { subtitleSize: loadedData.subtitleSize } : {}),
             }
           : null)
       );
 
       if (currentConfigStr !== loadedConfigStr) {
         if (fontConfig) {
-          updates.fontConfig = fontConfig;
-          updates.titleFont = fontConfig.titleFont || null;
-          updates.titleSize = fontConfig.titleSize || null;
-          updates.subtitleFont = fontConfig.subtitleFont || null;
-          updates.subtitleSize = fontConfig.subtitleSize || null;
+          const cleanToSave: Record<string, string> = {};
+          if (fontConfig.titleFont && fontConfig.titleFont !== "default") cleanToSave.titleFont = fontConfig.titleFont;
+          if (fontConfig.titleSize) cleanToSave.titleSize = fontConfig.titleSize;
+          if (fontConfig.subtitleFont && fontConfig.subtitleFont !== "default") cleanToSave.subtitleFont = fontConfig.subtitleFont;
+          if (fontConfig.subtitleSize) cleanToSave.subtitleSize = fontConfig.subtitleSize;
+
+          if (Object.keys(cleanToSave).length > 0) {
+            updates.fontConfig = cleanToSave;
+            updates.titleFont = cleanToSave.titleFont || null;
+            updates.titleSize = cleanToSave.titleSize || null;
+            updates.subtitleFont = cleanToSave.subtitleFont || null;
+            updates.subtitleSize = cleanToSave.subtitleSize || null;
+          } else {
+            updates.fontConfig = null;
+            updates.titleFont = null;
+            updates.titleSize = null;
+            updates.subtitleFont = null;
+            updates.subtitleSize = null;
+          }
         } else {
           updates.fontConfig = null;
           updates.titleFont = null;
@@ -396,7 +415,23 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
       if (Object.keys(updates).length > 0) {
         updates.updatedAt = new Date().toISOString();
         setUploadStatus("Updating database record...");
-        await update(dbRef(db, `Saywith/${id}`), updates);
+
+        // Deep-sanitize updates to ensure no undefined values ever reach Firebase RTDB
+        const sanitizeForFirebase = (input: any): any => {
+          if (input === undefined) return null;
+          if (input === null || typeof input !== "object") return input;
+          if (Array.isArray(input)) return input.map(sanitizeForFirebase);
+          const sanitized: Record<string, any> = {};
+          for (const [key, value] of Object.entries(input)) {
+            if (value !== undefined) {
+              sanitized[key] = sanitizeForFirebase(value);
+            }
+          }
+          return sanitized;
+        };
+
+        const safeUpdates = sanitizeForFirebase(updates);
+        await update(dbRef(db, `Saywith/${id}`), safeUpdates);
 
         // Clean up old media file from storage if a replacement was uploaded
         if (mediaFile && loadedData.mediaUrl) {

@@ -227,16 +227,38 @@ export function CreateForm({
 
       dataToSave.storageProvider = storageProvider;
       if (fontConfig) {
-        dataToSave.fontConfig = fontConfig;
-        if (fontConfig.titleFont) dataToSave.titleFont = fontConfig.titleFont;
-        if (fontConfig.titleSize) dataToSave.titleSize = fontConfig.titleSize;
-        if (fontConfig.subtitleFont) dataToSave.subtitleFont = fontConfig.subtitleFont;
-        if (fontConfig.subtitleSize) dataToSave.subtitleSize = fontConfig.subtitleSize;
+        const cleanFontConfig: Record<string, string> = {};
+        if (fontConfig.titleFont && fontConfig.titleFont !== "default") cleanFontConfig.titleFont = fontConfig.titleFont;
+        if (fontConfig.titleSize) cleanFontConfig.titleSize = fontConfig.titleSize;
+        if (fontConfig.subtitleFont && fontConfig.subtitleFont !== "default") cleanFontConfig.subtitleFont = fontConfig.subtitleFont;
+        if (fontConfig.subtitleSize) cleanFontConfig.subtitleSize = fontConfig.subtitleSize;
+
+        if (Object.keys(cleanFontConfig).length > 0) {
+          dataToSave.fontConfig = cleanFontConfig;
+          if (cleanFontConfig.titleFont) dataToSave.titleFont = cleanFontConfig.titleFont;
+          if (cleanFontConfig.titleSize) dataToSave.titleSize = cleanFontConfig.titleSize;
+          if (cleanFontConfig.subtitleFont) dataToSave.subtitleFont = cleanFontConfig.subtitleFont;
+          if (cleanFontConfig.subtitleSize) dataToSave.subtitleSize = cleanFontConfig.subtitleSize;
+        }
       }
       dataToSave.createdAt = now;
       dataToSave.updatedAt = now;
 
-      await set(newSaywithRef, dataToSave);
+      // Deep-sanitize dataToSave to guarantee no undefined values reach Firebase RTDB
+      const sanitizeForFirebase = (input: any): any => {
+        if (input === undefined) return null;
+        if (input === null || typeof input !== "object") return input;
+        if (Array.isArray(input)) return input.map(sanitizeForFirebase);
+        const sanitized: Record<string, any> = {};
+        for (const [key, value] of Object.entries(input)) {
+          if (value !== undefined) {
+            sanitized[key] = sanitizeForFirebase(value);
+          }
+        }
+        return sanitized;
+      };
+
+      await set(newSaywithRef, sanitizeForFirebase(dataToSave));
 
       setShowSuccessDialog(true);
       copyToClipboard(`${baseUrl}${uniqueId}`);
