@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
@@ -14,9 +14,14 @@ interface LockScreenProps {
 }
 
 export function LockScreen({ onUnlock }: LockScreenProps) {
+  const [mounted, setMounted] = useState(false);
   const [pin, setPin] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const verifyPin = async (inputPin: string) => {
     if (isLoading) return;
@@ -82,18 +87,37 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
     verifyPin(pin);
   };
 
+  if (!mounted) {
+    return (
+      <div className="flex min-h-screen w-full flex-col items-center justify-center bg-background text-foreground p-4" suppressHydrationWarning>
+        <Card className="w-full max-w-sm border-border" suppressHydrationWarning>
+          <CardHeader className="text-center" suppressHydrationWarning>
+            <SayWithLogo className="h-12 w-auto mx-auto mb-4" />
+            <CardTitle className="text-2xl">Enter Access PIN</CardTitle>
+            <CardDescription>This area is restricted. Please enter your 4-digit PIN to continue.</CardDescription>
+          </CardHeader>
+          <CardContent className="h-32 flex items-center justify-center" suppressHydrationWarning>
+            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex min-h-screen w-full flex-col items-center justify-center bg-background text-foreground p-4">
-      <Card className="w-full max-w-sm border-border">
-          <CardHeader className="text-center">
+    <div className="flex min-h-screen w-full flex-col items-center justify-center bg-background text-foreground p-4" suppressHydrationWarning>
+      <Card className="w-full max-w-sm border-border" suppressHydrationWarning>
+          <CardHeader className="text-center" suppressHydrationWarning>
               <SayWithLogo className="h-12 w-auto mx-auto mb-4" />
               <CardTitle className="text-2xl">Enter Access PIN</CardTitle>
               <CardDescription>This area is restricted. Please enter your 4-digit PIN to continue.</CardDescription>
           </CardHeader>
-          <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                  <div className="relative">
-                      <KeyRound className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+          <CardContent suppressHydrationWarning>
+              <form onSubmit={handleSubmit} className="space-y-4" suppressHydrationWarning>
+                  <div className="relative" suppressHydrationWarning>
+                      <span className="pointer-events-none" suppressHydrationWarning>
+                        <KeyRound className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+                      </span>
                       <Input
                           type="password"
                           value={pin}
@@ -101,6 +125,7 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
                           maxLength={4}
                           placeholder="••••"
                           className="pl-10 text-center text-2xl tracking-[0.5em]"
+                          suppressHydrationWarning
                       />
                   </div>
                   <Button type="submit" disabled={isLoading || pin.length < 4} className="w-full bg-accent text-accent-foreground hover:bg-accent/90 gap-2">

@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 export type StorageProvider = "firebase" | "github" | "r2" | "local";
 
 export default function Home() {
+  const [mounted, setMounted] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [storageProvider, setStorageProvider] = useState<StorageProvider>("r2");
   const [activeTab, setActiveTab] = useState("create");
@@ -32,6 +33,7 @@ export default function Home() {
   const [selectedQrUrl, setSelectedQrUrl] = useState("");
 
   useEffect(() => {
+    setMounted(true);
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker
@@ -69,6 +71,14 @@ export default function Home() {
     setSelectedQrUrl(fullUrl);
     setActiveTab("qr");
   };
+
+  if (!mounted) {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-background" suppressHydrationWarning>
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      </div>
+    );
+  }
 
   if (!isUnlocked) {
     return <LockScreen onUnlock={() => setIsUnlocked(true)} />;

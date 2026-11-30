@@ -5,6 +5,7 @@ export function SayWithLogo({ className }: { className?: string }) {
       viewBox="0 0 150 40"
       xmlns="http://www.w3.org/2000/svg"
       fill="currentColor"
+      suppressHydrationWarning
     >
       <text
         x="0"
