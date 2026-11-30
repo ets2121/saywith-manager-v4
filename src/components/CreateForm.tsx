@@ -356,7 +356,7 @@ export function CreateForm({
                     sampleSubtitle={
                       srtContent
                         ? srtContent.split(/\r?\n\s*\r?\n/)[0]?.split(/\r?\n/).slice(2).join(" ") ||
-                          "Say it with style, make it unforgettable."
+                        "Say it with style, make it unforgettable."
                         : "Say it with style, make it unforgettable."
                     }
                     fontConfig={fontConfig}

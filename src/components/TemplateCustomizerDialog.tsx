@@ -347,9 +347,16 @@ export function TemplateCustomizerDialog({
               <h2
                 style={{
                   fontFamily: `'${effectiveTitleFont}', sans-serif`,
-                  fontSize: `${titleSizeNum}px`,
+                  fontSize: titleSizeNum < 12 ? "12px" : `${titleSizeNum}px`,
                   lineHeight: 1.2,
                   fontWeight: templateDefault.titleWeight || "700",
+                  ...(titleSizeNum < 12
+                    ? {
+                        transform: `scale(${titleSizeNum / 12})`,
+                        transformOrigin: "center center",
+                        display: "inline-block",
+                      }
+                    : {}),
                 }}
                 className="transition-all font-bold tracking-tight text-white drop-shadow-md break-words"
               >
@@ -365,10 +372,17 @@ export function TemplateCustomizerDialog({
               <p
                 style={{
                   fontFamily: `'${effectiveSubFont}', sans-serif`,
-                  fontSize: `${subtitleSizeNum}px`,
+                  fontSize: subtitleSizeNum < 12 ? "12px" : `${subtitleSizeNum}px`,
                   lineHeight: 1.35,
                   fontWeight: templateDefault.subtitleWeight || "400",
                   whiteSpace: "pre-wrap",
+                  ...(subtitleSizeNum < 12
+                    ? {
+                        transform: `scale(${subtitleSizeNum / 12})`,
+                        transformOrigin: "center center",
+                        display: "inline-block",
+                      }
+                    : {}),
                 }}
                 className="transition-all text-zinc-200 drop-shadow italic break-words max-w-lg mx-auto"
               >
