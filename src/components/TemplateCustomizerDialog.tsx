@@ -8,6 +8,10 @@ import {
   getGoogleFontHref,
 } from "@/lib/fontCatalog";
 import {
+  getTemplateDefault,
+  useTemplateDefaults,
+} from "@/lib/templateDefaults";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -40,6 +44,7 @@ import {
   Sparkles,
   Layers,
   X,
+  Info,
 } from "lucide-react";
 
 export interface TemplateFontConfig {
@@ -67,40 +72,52 @@ export function TemplateCustomizerDialog({
   disabled = false,
 }: TemplateCustomizerDialogProps) {
   const [open, setOpen] = useState(false);
+  const { getDefault } = useTemplateDefaults();
+
+  // Retrieve exact template defaults
+  const templateDefault = useMemo(() => {
+    return getDefault(templateValue);
+  }, [templateValue, getDefault]);
+
+  const defaultTitleFont = templateDefault.titleFont || "Poppins";
+  const defaultTitleSizeNum = parseInt(templateDefault.titleSize || "24", 10) || 24;
+  const defaultSubFont = templateDefault.subtitleFont || "Inter";
+  const defaultSubSizeNum = parseInt(templateDefault.subtitleSize || "18", 10) || 18;
 
   // Local editing draft state
   const [titleFont, setTitleFont] = useState<string>("default");
-  const [titleSizeNum, setTitleSizeNum] = useState<number>(24);
+  const [titleSizeNum, setTitleSizeNum] = useState<number>(defaultTitleSizeNum);
   const [subtitleFont, setSubtitleFont] = useState<string>("default");
-  const [subtitleSizeNum, setSubtitleSizeNum] = useState<number>(18);
+  const [subtitleSizeNum, setSubtitleSizeNum] = useState<number>(defaultSubSizeNum);
 
-  // Sync draft from external prop when dialog opens
+  // Sync draft from external prop when dialog opens or template changes
   useEffect(() => {
     if (open) {
       if (fontConfig) {
         setTitleFont(fontConfig.titleFont || "default");
-        const tSize = parseInt(fontConfig.titleSize || "24", 10);
-        setTitleSizeNum(!isNaN(tSize) ? tSize : 24);
+        const tSize = parseInt(fontConfig.titleSize || `${defaultTitleSizeNum}`, 10);
+        setTitleSizeNum(!isNaN(tSize) ? tSize : defaultTitleSizeNum);
 
         setSubtitleFont(fontConfig.subtitleFont || "default");
-        const sSize = parseInt(fontConfig.subtitleSize || "18", 10);
-        setSubtitleSizeNum(!isNaN(sSize) ? sSize : 18);
+        const sSize = parseInt(fontConfig.subtitleSize || `${defaultSubSizeNum}`, 10);
+        setSubtitleSizeNum(!isNaN(sSize) ? sSize : defaultSubSizeNum);
       } else {
         setTitleFont("default");
-        setTitleSizeNum(24);
+        setTitleSizeNum(defaultTitleSizeNum);
         setSubtitleFont("default");
-        setSubtitleSizeNum(18);
+        setSubtitleSizeNum(defaultSubSizeNum);
       }
     }
-  }, [open, fontConfig]);
+  }, [open, fontConfig, defaultTitleSizeNum, defaultSubSizeNum]);
+
+  // Compute effective fonts to render accurate preview
+  const effectiveTitleFont = titleFont !== "default" ? titleFont : defaultTitleFont;
+  const effectiveSubFont = subtitleFont !== "default" ? subtitleFont : defaultSubFont;
 
   // Load Google Fonts for preview dynamically
   const fontUrl = useMemo(() => {
-    return getGoogleFontHref([
-      titleFont !== "default" ? titleFont : undefined,
-      subtitleFont !== "default" ? subtitleFont : undefined,
-    ]);
-  }, [titleFont, subtitleFont]);
+    return getGoogleFontHref([effectiveTitleFont, effectiveSubFont]);
+  }, [effectiveTitleFont, effectiveSubFont]);
 
   useEffect(() => {
     if (fontUrl && typeof document !== "undefined") {
@@ -117,15 +134,11 @@ export function TemplateCustomizerDialog({
   }, [fontUrl]);
 
   const isCustomized = useMemo(() => {
-    return Boolean(
-      (titleFont && titleFont !== "default") ||
-      (subtitleFont && subtitleFont !== "default") ||
-      (fontConfig?.titleSize && fontConfig.titleSize !== "default") ||
-      (fontConfig?.subtitleSize && fontConfig.subtitleSize !== "default") ||
-      titleSizeNum !== 24 ||
-      subtitleSizeNum !== 18
-    );
-  }, [titleFont, subtitleFont, titleSizeNum, subtitleSizeNum, fontConfig]);
+    const isFontChanged = (titleFont !== "default" && titleFont !== defaultTitleFont) ||
+                          (subtitleFont !== "default" && subtitleFont !== defaultSubFont);
+    const isSizeChanged = titleSizeNum !== defaultTitleSizeNum || subtitleSizeNum !== defaultSubSizeNum;
+    return Boolean(isFontChanged || isSizeChanged);
+  }, [titleFont, subtitleFont, titleSizeNum, subtitleSizeNum, defaultTitleFont, defaultSubFont, defaultTitleSizeNum, defaultSubSizeNum]);
 
   const hasSavedConfig = Boolean(
     fontConfig &&
@@ -136,10 +149,13 @@ export function TemplateCustomizerDialog({
   );
 
   const handleApply = () => {
-    const isDefaultTitle = titleFont === "default" && titleSizeNum === 24;
-    const isDefaultSub = subtitleFont === "default" && subtitleSizeNum === 18;
+    const isDefaultTitleFont = titleFont === "default" || titleFont === defaultTitleFont;
+    const isDefaultTitleSize = titleSizeNum === defaultTitleSizeNum;
+    const isDefaultSubFont = subtitleFont === "default" || subtitleFont === defaultSubFont;
+    const isDefaultSubSize = subtitleSizeNum === defaultSubSizeNum;
 
-    if (isDefaultTitle && isDefaultSub) {
+    if (isDefaultTitleFont && isDefaultTitleSize && isDefaultSubFont && isDefaultSubSize) {
+      // Revert completely to native template default
       onSave(null);
     } else {
       onSave({
@@ -154,9 +170,9 @@ export function TemplateCustomizerDialog({
 
   const handleResetToDefault = () => {
     setTitleFont("default");
-    setTitleSizeNum(24);
+    setTitleSizeNum(defaultTitleSizeNum);
     setSubtitleFont("default");
-    setSubtitleSizeNum(18);
+    setSubtitleSizeNum(defaultSubSizeNum);
     onSave(null);
     setOpen(false);
   };
@@ -197,11 +213,11 @@ export function TemplateCustomizerDialog({
         {hasSavedConfig && (
           <div className="flex items-center gap-1 bg-muted/60 px-2 py-0.5 rounded-md border border-border text-[11px] text-muted-foreground">
             <span className="font-mono text-foreground font-semibold">
-              {fontConfig.titleFont || "Default"} ({fontConfig.titleSize || "24px"})
+              {fontConfig?.titleFont || defaultTitleFont} ({fontConfig?.titleSize || `${defaultTitleSizeNum}px`})
             </span>
             <span>&bull;</span>
             <span className="font-mono text-foreground font-semibold">
-              {fontConfig.subtitleFont || "Default"} ({fontConfig.subtitleSize || "18px"})
+              {fontConfig?.subtitleFont || defaultSubFont} ({fontConfig?.subtitleSize || `${defaultSubSizeNum}px`})
             </span>
             <button
               type="button"
@@ -217,39 +233,63 @@ export function TemplateCustomizerDialog({
 
       <DialogContent className="max-w-2xl bg-card border-border max-h-[92vh] overflow-y-auto">
         <DialogHeader className="pb-2 border-b border-border">
-          <div className="flex items-center gap-2">
-            <Palette className="h-5 w-5 text-primary" />
-            <DialogTitle className="text-lg font-bold">Customize Template Typography</DialogTitle>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Palette className="h-5 w-5 text-primary" />
+              <DialogTitle className="text-lg font-bold">Customize Template Typography</DialogTitle>
+            </div>
+            <Badge variant="outline" className="text-xs font-mono font-normal">
+              {templateDefault.name || templateValue}
+            </Badge>
           </div>
           <DialogDescription className="text-xs">
-            Edit the fonts and sizes for the Content Name and Subtitles. If no changes are made, the template&apos;s native styling will be used.
+            Edit fonts and sizes for Content Name and Subtitles. Each template has accurate defaults pre-configured from SayWith.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6 pt-2">
+          {/* TEMPLATE DEFAULT INFO BANNER */}
+          <div className="flex items-center gap-2 p-2.5 rounded-lg bg-primary/5 border border-primary/20 text-xs">
+            <Info className="h-4 w-4 text-primary shrink-0" />
+            <div className="text-muted-foreground text-[11px] leading-tight">
+              <strong className="text-foreground">{templateDefault.name}</strong> defaults:{" "}
+              <span className="font-mono text-primary font-medium">{defaultTitleFont} ({defaultTitleSizeNum}px)</span> for Title,{" "}
+              <span className="font-mono text-primary font-medium">{defaultSubFont} ({defaultSubSizeNum}px)</span> for Subtitles.
+            </div>
+          </div>
+
           {/* LIVE PREVIEW BOX */}
           <div className="relative rounded-xl border border-primary/30 bg-gradient-to-b from-zinc-950 to-black p-6 overflow-hidden shadow-inner text-center space-y-4">
             <div className="flex items-center justify-between text-[11px] font-mono text-muted-foreground border-b border-border/40 pb-2">
               <span className="flex items-center gap-1 text-primary">
-                <Eye className="h-3 w-3" /> Live Template Typography Preview
+                <Eye className="h-3 w-3" /> Live Typography Preview
               </span>
-              <span>Template: <strong className="text-foreground">{templateValue || "template1"}</strong></span>
+              <span className="flex items-center gap-1.5">
+                {isCustomized ? (
+                  <Badge variant="secondary" className="text-[10px] py-0 px-1.5 bg-amber-500/10 text-amber-400 border-amber-500/20">
+                    Customized
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-[10px] py-0 px-1.5 text-muted-foreground">
+                    Using Defaults
+                  </Badge>
+                )}
+              </span>
             </div>
 
             {/* Simulated Title */}
             <div className="py-2">
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1">
-                Content Name ({titleFont === "default" ? "Template Default" : titleFont} &bull; {titleSizeNum}px)
+                Content Name ({effectiveTitleFont} &bull; {titleSizeNum}px)
               </p>
               <h2
                 style={{
-                  fontFamily: titleFont !== "default" ? `'${titleFont}', sans-serif` : undefined,
+                  fontFamily: `'${effectiveTitleFont}', sans-serif`,
                   fontSize: `${titleSizeNum}px`,
                   lineHeight: 1.2,
+                  fontWeight: templateDefault.titleWeight || "700",
                 }}
-                className={`transition-all font-bold tracking-tight text-white drop-shadow-md break-words ${
-                  titleFont === "default" ? "font-headline" : ""
-                }`}
+                className="transition-all font-bold tracking-tight text-white drop-shadow-md break-words"
               >
                 {contentName || "Your Content Title"}
               </h2>
@@ -258,53 +298,54 @@ export function TemplateCustomizerDialog({
             {/* Simulated Subtitle */}
             <div className="py-2 border-t border-border/30">
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1">
-                Subtitles ({subtitleFont === "default" ? "Template Default" : subtitleFont} &bull; {subtitleSizeNum}px)
+                Subtitle ({effectiveSubFont} &bull; {subtitleSizeNum}px)
               </p>
               <p
                 style={{
-                  fontFamily: subtitleFont !== "default" ? `'${subtitleFont}', sans-serif` : undefined,
+                  fontFamily: `'${effectiveSubFont}', sans-serif`,
                   fontSize: `${subtitleSizeNum}px`,
-                  lineHeight: 1.35,
+                  lineHeight: 1.3,
+                  fontWeight: templateDefault.subtitleWeight || "400",
                 }}
-                className={`transition-all text-gray-200/90 font-light drop-shadow break-words ${
-                  subtitleFont === "default" ? "font-serif italic" : ""
-                }`}
+                className="transition-all text-zinc-200 drop-shadow italic break-words max-w-lg mx-auto"
               >
-                {sampleSubtitle}
+                &ldquo;{sampleSubtitle}&rdquo;
               </p>
+            </div>
+
+            <div className="text-[10px] text-muted-foreground italic">
+              * Live preview reflects exact typography applied to playback.
             </div>
           </div>
 
-          {/* CONTROLS GRID */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* CONTENT NAME (TITLE) CONTROLS */}
-            <div className="space-y-3.5 p-4 rounded-lg border border-border bg-background/50">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                  <Type className="h-3.5 w-3.5 text-primary" /> Content Name (Title)
-                </Label>
-                {titleFont !== "default" && (
-                  <Badge variant="outline" className="text-[10px] font-mono text-primary border-primary/30">
-                    Custom Font
-                  </Badge>
-                )}
-              </div>
+          {/* 1. CONTENT NAME (TITLE) CONTROLS */}
+          <div className="p-4 rounded-lg border border-border bg-muted/20 space-y-4">
+            <div className="flex items-center justify-between">
+              <Label className="text-sm font-semibold flex items-center gap-2">
+                <Type className="h-4 w-4 text-primary" />
+                Content Name Font & Size
+              </Label>
+              <span className="text-xs font-mono text-muted-foreground">
+                Default: {defaultTitleFont} ({defaultTitleSizeNum}px)
+              </span>
+            </div>
 
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Font Family Select */}
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground">Font Family</Label>
+                <Label className="text-xs text-muted-foreground">Font Family</Label>
                 <Select value={titleFont} onValueChange={setTitleFont}>
-                  <SelectTrigger className="h-8 text-xs font-mono">
+                  <SelectTrigger className="w-full h-9 bg-card border-border text-xs">
                     <SelectValue placeholder="Select title font" />
                   </SelectTrigger>
-                  <SelectContent className="max-h-64">
-                    <SelectItem value="default" className="font-semibold text-primary">
-                      &bull; Template Default (Original)
+                  <SelectContent className="max-h-64 bg-card border-border">
+                    <SelectItem value="default" className="text-xs font-semibold text-primary">
+                      &bull; Template Default ({defaultTitleFont})
                     </SelectItem>
-                    {Object.entries(fontCategories).map(([cat, fonts]) => (
-                      <SelectGroup key={cat}>
-                        <SelectLabel className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider px-2 py-1">
-                          {cat}
+                    {Object.entries(fontCategories).map(([category, fonts]) => (
+                      <SelectGroup key={category}>
+                        <SelectLabel className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground pt-2">
+                          {category}
                         </SelectLabel>
                         {fonts.map((f) => (
                           <SelectItem key={f.value} value={f.value} className="text-xs">
@@ -317,71 +358,98 @@ export function TemplateCustomizerDialog({
                 </Select>
               </div>
 
-              {/* Font Size Control */}
-              <div className="space-y-2 pt-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <Label className="text-muted-foreground">Font Size</Label>
-                  <span className="font-mono font-bold text-foreground">{titleSizeNum}px</span>
+              {/* Font Size Slider & Number */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <Label className="text-muted-foreground">Size (px)</Label>
+                  <span className="font-mono font-bold text-foreground text-xs">{titleSizeNum}px</span>
                 </div>
-                <Slider
-                  min={14}
-                  max={60}
-                  step={1}
-                  value={[titleSizeNum]}
-                  onValueChange={(val) => setTitleSizeNum(val[0])}
-                  className="w-full"
-                />
-                {/* Size Presets */}
-                <div className="flex flex-wrap gap-1 pt-1">
-                  {FONT_SIZE_PRESETS_TITLE.map((preset) => {
-                    const num = parseInt(preset.value, 10);
-                    return (
-                      <button
-                        key={preset.value}
-                        type="button"
-                        onClick={() => setTitleSizeNum(num)}
-                        className={`text-[10px] px-2 py-0.5 rounded border transition-colors ${
-                          titleSizeNum === num
-                            ? "border-primary bg-primary text-primary-foreground font-semibold"
-                            : "border-border bg-muted/40 text-muted-foreground hover:bg-muted"
-                        }`}
-                      >
-                        {preset.label.split(" ")[0]}
-                      </button>
-                    );
-                  })}
+                <div className="flex items-center gap-3">
+                  <Slider
+                    value={[titleSizeNum]}
+                    min={14}
+                    max={64}
+                    step={1}
+                    onValueChange={(val) => setTitleSizeNum(val[0])}
+                    className="flex-grow"
+                  />
+                  <Input
+                    type="number"
+                    min={14}
+                    max={64}
+                    value={titleSizeNum}
+                    onChange={(e) => {
+                      const v = parseInt(e.target.value, 10);
+                      if (!isNaN(v) && v >= 10 && v <= 100) setTitleSizeNum(v);
+                    }}
+                    className="w-16 h-8 text-xs font-mono text-center p-1"
+                  />
                 </div>
               </div>
             </div>
 
-            {/* SUBTITLE CONTROLS */}
-            <div className="space-y-3.5 p-4 rounded-lg border border-border bg-background/50">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                  <Sliders className="h-3.5 w-3.5 text-primary" /> Subtitle Lines
-                </Label>
-                {subtitleFont !== "default" && (
-                  <Badge variant="outline" className="text-[10px] font-mono text-primary border-primary/30">
-                    Custom Font
-                  </Badge>
-                )}
-              </div>
+            {/* Quick Title Presets */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[11px] text-muted-foreground mr-1">Presets:</span>
+              <button
+                type="button"
+                onClick={() => setTitleSizeNum(defaultTitleSizeNum)}
+                className={`text-[11px] px-2 py-0.5 rounded border transition-all ${
+                  titleSizeNum === defaultTitleSizeNum
+                    ? "border-primary bg-primary/20 text-primary font-bold"
+                    : "border-border/60 hover:bg-muted text-muted-foreground"
+                }`}
+              >
+                Default ({defaultTitleSizeNum}px)
+              </button>
+              {FONT_SIZE_PRESETS_TITLE.map((p) => {
+                const val = parseInt(p.value, 10);
+                return (
+                  <button
+                    key={p.value}
+                    type="button"
+                    onClick={() => setTitleSizeNum(val)}
+                    className={`text-[11px] px-2 py-0.5 rounded border transition-all ${
+                      titleSizeNum === val
+                        ? "border-primary bg-primary/20 text-primary font-bold"
+                        : "border-border/60 hover:bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-              {/* Subtitle Font Select */}
+          {/* 2. SUBTITLE CONTROLS */}
+          <div className="p-4 rounded-lg border border-border bg-muted/20 space-y-4">
+            <div className="flex items-center justify-between">
+              <Label className="text-sm font-semibold flex items-center gap-2">
+                <Sliders className="h-4 w-4 text-primary" />
+                Subtitle Font & Size
+              </Label>
+              <span className="text-xs font-mono text-muted-foreground">
+                Default: {defaultSubFont} ({defaultSubSizeNum}px)
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Subtitle Font Family Select */}
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground">Font Family</Label>
+                <Label className="text-xs text-muted-foreground">Font Family</Label>
                 <Select value={subtitleFont} onValueChange={setSubtitleFont}>
-                  <SelectTrigger className="h-8 text-xs font-mono">
+                  <SelectTrigger className="w-full h-9 bg-card border-border text-xs">
                     <SelectValue placeholder="Select subtitle font" />
                   </SelectTrigger>
-                  <SelectContent className="max-h-64">
-                    <SelectItem value="default" className="font-semibold text-primary">
-                      &bull; Template Default (Original)
+                  <SelectContent className="max-h-64 bg-card border-border">
+                    <SelectItem value="default" className="text-xs font-semibold text-primary">
+                      &bull; Template Default ({defaultSubFont})
                     </SelectItem>
-                    {Object.entries(fontCategories).map(([cat, fonts]) => (
-                      <SelectGroup key={cat}>
-                        <SelectLabel className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider px-2 py-1">
-                          {cat}
+                    {Object.entries(fontCategories).map(([category, fonts]) => (
+                      <SelectGroup key={category}>
+                        <SelectLabel className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground pt-2">
+                          {category}
                         </SelectLabel>
                         {fonts.map((f) => (
                           <SelectItem key={f.value} value={f.value} className="text-xs">
@@ -394,58 +462,84 @@ export function TemplateCustomizerDialog({
                 </Select>
               </div>
 
-              {/* Subtitle Font Size Control */}
-              <div className="space-y-2 pt-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <Label className="text-muted-foreground">Font Size</Label>
-                  <span className="font-mono font-bold text-foreground">{subtitleSizeNum}px</span>
+              {/* Subtitle Size Slider & Number */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <Label className="text-muted-foreground">Size (px)</Label>
+                  <span className="font-mono font-bold text-foreground text-xs">{subtitleSizeNum}px</span>
                 </div>
-                <Slider
-                  min={12}
-                  max={44}
-                  step={1}
-                  value={[subtitleSizeNum]}
-                  onValueChange={(val) => setSubtitleSizeNum(val[0])}
-                  className="w-full"
-                />
-                {/* Size Presets */}
-                <div className="flex flex-wrap gap-1 pt-1">
-                  {FONT_SIZE_PRESETS_SUBTITLE.map((preset) => {
-                    const num = parseInt(preset.value, 10);
-                    return (
-                      <button
-                        key={preset.value}
-                        type="button"
-                        onClick={() => setSubtitleSizeNum(num)}
-                        className={`text-[10px] px-2 py-0.5 rounded border transition-colors ${
-                          subtitleSizeNum === num
-                            ? "border-primary bg-primary text-primary-foreground font-semibold"
-                            : "border-border bg-muted/40 text-muted-foreground hover:bg-muted"
-                        }`}
-                      >
-                        {preset.label.split(" ")[0]}
-                      </button>
-                    );
-                  })}
+                <div className="flex items-center gap-3">
+                  <Slider
+                    value={[subtitleSizeNum]}
+                    min={12}
+                    max={40}
+                    step={1}
+                    onValueChange={(val) => setSubtitleSizeNum(val[0])}
+                    className="flex-grow"
+                  />
+                  <Input
+                    type="number"
+                    min={12}
+                    max={40}
+                    value={subtitleSizeNum}
+                    onChange={(e) => {
+                      const v = parseInt(e.target.value, 10);
+                      if (!isNaN(v) && v >= 10 && v <= 60) setSubtitleSizeNum(v);
+                    }}
+                    className="w-16 h-8 text-xs font-mono text-center p-1"
+                  />
                 </div>
               </div>
+            </div>
+
+            {/* Quick Subtitle Presets */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[11px] text-muted-foreground mr-1">Presets:</span>
+              <button
+                type="button"
+                onClick={() => setSubtitleSizeNum(defaultSubSizeNum)}
+                className={`text-[11px] px-2 py-0.5 rounded border transition-all ${
+                  subtitleSizeNum === defaultSubSizeNum
+                    ? "border-primary bg-primary/20 text-primary font-bold"
+                    : "border-border/60 hover:bg-muted text-muted-foreground"
+                }`}
+              >
+                Default ({defaultSubSizeNum}px)
+              </button>
+              {FONT_SIZE_PRESETS_SUBTITLE.map((p) => {
+                const val = parseInt(p.value, 10);
+                return (
+                  <button
+                    key={p.value}
+                    type="button"
+                    onClick={() => setSubtitleSizeNum(val)}
+                    className={`text-[11px] px-2 py-0.5 rounded border transition-all ${
+                      subtitleSizeNum === val
+                        ? "border-primary bg-primary/20 text-primary font-bold"
+                        : "border-border/60 hover:bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
 
-        <DialogFooter className="flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-border pt-3">
+        <DialogFooter className="pt-4 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-2">
           <Button
             type="button"
             variant="ghost"
             size="sm"
             onClick={handleResetToDefault}
-            className="text-xs text-muted-foreground hover:text-foreground gap-1.5"
+            className="text-xs text-muted-foreground hover:text-foreground gap-1.5 w-full sm:w-auto"
           >
             <Undo2 className="h-3.5 w-3.5" />
             Reset to Template Defaults
           </Button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
             <Button
               type="button"
               variant="outline"
@@ -459,10 +553,10 @@ export function TemplateCustomizerDialog({
               type="button"
               size="sm"
               onClick={handleApply}
-              className="bg-primary text-primary-foreground hover:bg-primary/90 text-xs gap-1.5"
+              className="text-xs gap-1.5 bg-primary text-primary-foreground font-semibold"
             >
               <Check className="h-3.5 w-3.5" />
-              Save Customization
+              Apply Customization
             </Button>
           </div>
         </DialogFooter>
