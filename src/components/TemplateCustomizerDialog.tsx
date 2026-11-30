@@ -50,10 +50,28 @@ import {
 export interface TemplateFontConfig {
   titleFont?: string;
   titleSize?: string;
+  titleColor?: string;
   subtitleFont?: string;
   subtitleSize?: string;
+  subtitleColor?: string;
   subtitleMaxWords?: number;
 }
+
+export const COLOR_PRESETS = [
+  { label: "Default", value: "default", bg: "transparent" },
+  { label: "Pure White", value: "#ffffff", bg: "#ffffff" },
+  { label: "Dark Slate", value: "#0f172a", bg: "#0f172a" },
+  { label: "Rose Pink", value: "#f43f5e", bg: "#f43f5e" },
+  { label: "Ruby Red", value: "#e11d48", bg: "#e11d48" },
+  { label: "Amber Gold", value: "#f59e0b", bg: "#f59e0b" },
+  { label: "Warm Yellow", value: "#eab308", bg: "#eab308" },
+  { label: "Lime Neon", value: "#84cc16", bg: "#84cc16" },
+  { label: "Emerald Green", value: "#10b981", bg: "#10b981" },
+  { label: "Cyan Glow", value: "#06b6d4", bg: "#06b6d4" },
+  { label: "Sky Blue", value: "#0ea5e9", bg: "#0ea5e9" },
+  { label: "Violet Purple", value: "#8b5cf6", bg: "#8b5cf6" },
+  { label: "Warm Cream", value: "#fef3c7", bg: "#fef3c7" },
+];
 
 interface TemplateCustomizerDialogProps {
   templateValue: string;
@@ -102,8 +120,10 @@ export function TemplateCustomizerDialog({
   // Local editing draft state
   const [titleFont, setTitleFont] = useState<string>("default");
   const [titleSizeNum, setTitleSizeNum] = useState<number>(defaultTitleSizeNum);
+  const [titleColor, setTitleColor] = useState<string>("default");
   const [subtitleFont, setSubtitleFont] = useState<string>("default");
   const [subtitleSizeNum, setSubtitleSizeNum] = useState<number>(defaultSubSizeNum);
+  const [subtitleColor, setSubtitleColor] = useState<string>("default");
   const [subtitleMaxWordsNum, setSubtitleMaxWordsNum] = useState<number>(4);
 
   // Sync draft from external prop when dialog opens or template changes
@@ -113,10 +133,12 @@ export function TemplateCustomizerDialog({
         setTitleFont(fontConfig.titleFont || "default");
         const tSize = parseInt(fontConfig.titleSize || `${defaultTitleSizeNum}`, 10);
         setTitleSizeNum(!isNaN(tSize) ? tSize : defaultTitleSizeNum);
+        setTitleColor(fontConfig.titleColor || "default");
 
         setSubtitleFont(fontConfig.subtitleFont || "default");
         const sSize = parseInt(fontConfig.subtitleSize || `${defaultSubSizeNum}`, 10);
         setSubtitleSizeNum(!isNaN(sSize) ? sSize : defaultSubSizeNum);
+        setSubtitleColor(fontConfig.subtitleColor || "default");
 
         const words = typeof fontConfig.subtitleMaxWords === "number" && fontConfig.subtitleMaxWords > 0
           ? fontConfig.subtitleMaxWords
@@ -125,8 +147,10 @@ export function TemplateCustomizerDialog({
       } else {
         setTitleFont("default");
         setTitleSizeNum(defaultTitleSizeNum);
+        setTitleColor("default");
         setSubtitleFont("default");
         setSubtitleSizeNum(defaultSubSizeNum);
+        setSubtitleColor("default");
         setSubtitleMaxWordsNum(4);
       }
     }
@@ -163,13 +187,18 @@ export function TemplateCustomizerDialog({
       titleSizeNum !== defaultTitleSizeNum ||
       subtitleSizeNum !== defaultSubSizeNum;
     const isWordsChanged = subtitleMaxWordsNum !== 4;
-    return Boolean(isFontChanged || isSizeChanged || isWordsChanged);
+    const isColorChanged =
+      (titleColor !== "default" && titleColor !== "") ||
+      (subtitleColor !== "default" && subtitleColor !== "");
+    return Boolean(isFontChanged || isSizeChanged || isWordsChanged || isColorChanged);
   }, [
     titleFont,
     subtitleFont,
     titleSizeNum,
     subtitleSizeNum,
     subtitleMaxWordsNum,
+    titleColor,
+    subtitleColor,
     defaultTitleFont,
     defaultSubFont,
     defaultTitleSizeNum,
@@ -182,17 +211,29 @@ export function TemplateCustomizerDialog({
         (fontConfig.subtitleFont && fontConfig.subtitleFont !== "default") ||
         fontConfig.titleSize ||
         fontConfig.subtitleSize ||
+        (fontConfig.titleColor && fontConfig.titleColor !== "default") ||
+        (fontConfig.subtitleColor && fontConfig.subtitleColor !== "default") ||
         (typeof fontConfig.subtitleMaxWords === "number" && fontConfig.subtitleMaxWords !== 4))
   );
 
   const handleApply = () => {
     const isDefaultTitleFont = titleFont === "default" || titleFont === defaultTitleFont;
     const isDefaultTitleSize = titleSizeNum === defaultTitleSizeNum;
+    const isDefaultTitleColor = !titleColor || titleColor === "default";
     const isDefaultSubFont = subtitleFont === "default" || subtitleFont === defaultSubFont;
     const isDefaultSubSize = subtitleSizeNum === defaultSubSizeNum;
+    const isDefaultSubColor = !subtitleColor || subtitleColor === "default";
     const isDefaultMaxWords = subtitleMaxWordsNum === 4;
 
-    if (isDefaultTitleFont && isDefaultTitleSize && isDefaultSubFont && isDefaultSubSize && isDefaultMaxWords) {
+    if (
+      isDefaultTitleFont &&
+      isDefaultTitleSize &&
+      isDefaultTitleColor &&
+      isDefaultSubFont &&
+      isDefaultSubSize &&
+      isDefaultSubColor &&
+      isDefaultMaxWords
+    ) {
       onSave(null);
     } else {
       const cleanConfig: TemplateFontConfig = {};
@@ -202,11 +243,17 @@ export function TemplateCustomizerDialog({
       if (titleSizeNum !== defaultTitleSizeNum) {
         cleanConfig.titleSize = `${titleSizeNum}px`;
       }
+      if (titleColor && titleColor !== "default") {
+        cleanConfig.titleColor = titleColor;
+      }
       if (subtitleFont && subtitleFont !== "default" && subtitleFont !== defaultSubFont) {
         cleanConfig.subtitleFont = subtitleFont;
       }
       if (subtitleSizeNum !== defaultSubSizeNum) {
         cleanConfig.subtitleSize = `${subtitleSizeNum}px`;
+      }
+      if (subtitleColor && subtitleColor !== "default") {
+        cleanConfig.subtitleColor = subtitleColor;
       }
       if (subtitleMaxWordsNum && subtitleMaxWordsNum !== 4) {
         cleanConfig.subtitleMaxWords = subtitleMaxWordsNum;
@@ -224,8 +271,10 @@ export function TemplateCustomizerDialog({
   const handleResetToDefault = () => {
     setTitleFont("default");
     setTitleSizeNum(defaultTitleSizeNum);
+    setTitleColor("default");
     setSubtitleFont("default");
     setSubtitleSizeNum(defaultSubSizeNum);
+    setSubtitleColor("default");
     setSubtitleMaxWordsNum(4);
     onSave(null);
     setOpen(false);
@@ -265,11 +314,25 @@ export function TemplateCustomizerDialog({
         </DialogTrigger>
 
         {hasSavedConfig && (
-          <div className="flex items-center gap-1 bg-muted/60 px-2 py-0.5 rounded-md border border-border text-[11px] text-muted-foreground">
+          <div className="flex items-center gap-1.5 bg-muted/60 px-2 py-0.5 rounded-md border border-border text-[11px] text-muted-foreground">
+            {fontConfig?.titleColor && (
+              <span
+                className="inline-block h-2.5 w-2.5 rounded-full border border-white/20 shadow-xs"
+                style={{ backgroundColor: fontConfig.titleColor }}
+                title={`Title color: ${fontConfig.titleColor}`}
+              />
+            )}
             <span className="font-mono text-foreground font-semibold">
               {fontConfig?.titleFont || defaultTitleFont} ({fontConfig?.titleSize || `${defaultTitleSizeNum}px`})
             </span>
             <span>&bull;</span>
+            {fontConfig?.subtitleColor && (
+              <span
+                className="inline-block h-2.5 w-2.5 rounded-full border border-white/20 shadow-xs"
+                style={{ backgroundColor: fontConfig.subtitleColor }}
+                title={`Subtitle color: ${fontConfig.subtitleColor}`}
+              />
+            )}
             <span className="font-mono text-foreground font-semibold">
               {fontConfig?.subtitleFont || defaultSubFont} ({fontConfig?.subtitleSize || `${defaultSubSizeNum}px`})
             </span>
@@ -343,12 +406,13 @@ export function TemplateCustomizerDialog({
             {/* Simulated Title */}
             <div className="py-2">
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1">
-                Content Name ({effectiveTitleFont} &bull; {titleSizeNum}px)
+                Content Name ({effectiveTitleFont} &bull; {titleSizeNum}px{titleColor !== "default" ? ` \u2022 ${titleColor}` : ""})
               </p>
               <h2
                 style={{
                   fontFamily: getFontFamilyCss(effectiveTitleFont),
                   fontSize: titleSizeNum < 12 ? "12px" : `${titleSizeNum}px`,
+                  color: titleColor !== "default" ? titleColor : undefined,
                   lineHeight: 1.2,
                   fontWeight: templateDefault.titleWeight || "700",
                   ...(titleSizeNum < 12
@@ -368,12 +432,13 @@ export function TemplateCustomizerDialog({
             {/* Simulated Subtitle */}
             <div className="py-2 border-t border-border/30">
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1">
-                Subtitle ({effectiveSubFont} &bull; {subtitleSizeNum}px &bull; {subtitleMaxWordsNum} words/line)
+                Subtitle ({effectiveSubFont} &bull; {subtitleSizeNum}px &bull; {subtitleMaxWordsNum} words/line{subtitleColor !== "default" ? ` \u2022 ${subtitleColor}` : ""})
               </p>
               <p
                 style={{
                   fontFamily: getFontFamilyCss(effectiveSubFont),
                   fontSize: subtitleSizeNum < 12 ? "12px" : `${subtitleSizeNum}px`,
+                  color: subtitleColor !== "default" ? subtitleColor : undefined,
                   lineHeight: 1.35,
                   fontWeight: templateDefault.subtitleWeight || "400",
                   whiteSpace: "pre-wrap",
@@ -497,6 +562,84 @@ export function TemplateCustomizerDialog({
                   </button>
                 );
               })}
+            </div>
+
+            {/* Title Color Section */}
+            <div className="space-y-2 pt-3 border-t border-border/50">
+              <div className="flex items-center justify-between text-xs">
+                <Label className="text-xs font-semibold flex items-center gap-1.5">
+                  <Palette className="h-3.5 w-3.5 text-primary" />
+                  Title Text Color
+                </Label>
+                <div className="flex items-center gap-1.5 font-mono text-xs">
+                  {titleColor !== "default" ? (
+                    <>
+                      <span
+                        className="inline-block h-3.5 w-3.5 rounded-full border border-border shadow-sm"
+                        style={{ backgroundColor: titleColor }}
+                      />
+                      <span className="font-bold text-foreground">{titleColor.toUpperCase()}</span>
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">Template Default</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Color Swatches & Custom Picker */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTitleColor("default")}
+                  className={`h-7 px-2.5 rounded-md text-[11px] font-medium border transition-all ${
+                    titleColor === "default"
+                      ? "border-primary bg-primary/20 text-primary font-bold"
+                      : "border-border/60 hover:bg-muted text-muted-foreground"
+                  }`}
+                >
+                  Default
+                </button>
+
+                {COLOR_PRESETS.filter((p) => p.value !== "default").map((p) => (
+                  <button
+                    key={p.value}
+                    type="button"
+                    onClick={() => setTitleColor(p.value)}
+                    title={p.label}
+                    className={`h-6 w-6 rounded-full border transition-all ${
+                      titleColor.toLowerCase() === p.value.toLowerCase()
+                        ? "ring-2 ring-primary ring-offset-2 ring-offset-background scale-110 border-white"
+                        : "border-border/60 hover:scale-105"
+                    }`}
+                    style={{ backgroundColor: p.bg }}
+                  />
+                ))}
+
+                <div className="flex items-center gap-1.5 ml-auto">
+                  <label className="relative cursor-pointer flex items-center justify-center h-7 w-7 rounded-md border border-border overflow-hidden hover:border-primary transition-all bg-card">
+                    <input
+                      type="color"
+                      value={titleColor !== "default" ? titleColor : "#ffffff"}
+                      onChange={(e) => setTitleColor(e.target.value)}
+                      className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                    />
+                    <span
+                      className="h-4 w-4 rounded-full border border-white/20 shadow-sm"
+                      style={{ backgroundColor: titleColor !== "default" ? titleColor : "#ffffff" }}
+                    />
+                  </label>
+                  <Input
+                    type="text"
+                    placeholder="#HEX"
+                    value={titleColor !== "default" ? titleColor : ""}
+                    onChange={(e) => {
+                      const v = e.target.value.trim();
+                      setTitleColor(v ? v : "default");
+                    }}
+                    className="w-20 h-7 text-xs font-mono p-1 text-center"
+                  />
+                </div>
+              </div>
             </div>
           </div>
 
@@ -656,6 +799,84 @@ export function TemplateCustomizerDialog({
                     {num} words {num === 4 ? "(Default)" : ""}
                   </button>
                 ))}
+              </div>
+            </div>
+
+            {/* Subtitle Color Section */}
+            <div className="space-y-2 pt-3 border-t border-border/50">
+              <div className="flex items-center justify-between text-xs">
+                <Label className="text-xs font-semibold flex items-center gap-1.5">
+                  <Palette className="h-3.5 w-3.5 text-primary" />
+                  Subtitle Text Color
+                </Label>
+                <div className="flex items-center gap-1.5 font-mono text-xs">
+                  {subtitleColor !== "default" ? (
+                    <>
+                      <span
+                        className="inline-block h-3.5 w-3.5 rounded-full border border-border shadow-sm"
+                        style={{ backgroundColor: subtitleColor }}
+                      />
+                      <span className="font-bold text-foreground">{subtitleColor.toUpperCase()}</span>
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">Template Default</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Color Swatches & Custom Picker */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSubtitleColor("default")}
+                  className={`h-7 px-2.5 rounded-md text-[11px] font-medium border transition-all ${
+                    subtitleColor === "default"
+                      ? "border-primary bg-primary/20 text-primary font-bold"
+                      : "border-border/60 hover:bg-muted text-muted-foreground"
+                  }`}
+                >
+                  Default
+                </button>
+
+                {COLOR_PRESETS.filter((p) => p.value !== "default").map((p) => (
+                  <button
+                    key={p.value}
+                    type="button"
+                    onClick={() => setSubtitleColor(p.value)}
+                    title={p.label}
+                    className={`h-6 w-6 rounded-full border transition-all ${
+                      subtitleColor.toLowerCase() === p.value.toLowerCase()
+                        ? "ring-2 ring-primary ring-offset-2 ring-offset-background scale-110 border-white"
+                        : "border-border/60 hover:scale-105"
+                    }`}
+                    style={{ backgroundColor: p.bg }}
+                  />
+                ))}
+
+                <div className="flex items-center gap-1.5 ml-auto">
+                  <label className="relative cursor-pointer flex items-center justify-center h-7 w-7 rounded-md border border-border overflow-hidden hover:border-primary transition-all bg-card">
+                    <input
+                      type="color"
+                      value={subtitleColor !== "default" ? subtitleColor : "#ffffff"}
+                      onChange={(e) => setSubtitleColor(e.target.value)}
+                      className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                    />
+                    <span
+                      className="h-4 w-4 rounded-full border border-white/20 shadow-sm"
+                      style={{ backgroundColor: subtitleColor !== "default" ? subtitleColor : "#ffffff" }}
+                    />
+                  </label>
+                  <Input
+                    type="text"
+                    placeholder="#HEX"
+                    value={subtitleColor !== "default" ? subtitleColor : ""}
+                    onChange={(e) => {
+                      const v = e.target.value.trim();
+                      setSubtitleColor(v ? v : "default");
+                    }}
+                    className="w-20 h-7 text-xs font-mono p-1 text-center"
+                  />
+                </div>
               </div>
             </div>
           </div>

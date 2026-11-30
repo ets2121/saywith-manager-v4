@@ -19,6 +19,7 @@ import { Loader2, Search, QrCode, Trash2, Edit3, RefreshCw, HardDrive, Database,
 import { LoadingOverlay } from "./LoadingOverlay";
 import { FileUploader } from "./FileUploader";
 import { MediaLivePreview } from "./MediaLivePreview";
+import { MediaTrimmerDialog } from "./MediaTrimmerDialog";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import templates from '@/lib/templates.json';
@@ -113,6 +114,68 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
   const [srtContent, setSrtContent] = useState("");
   const [manualTemplate, setManualTemplate] = useState("");
   const [fontConfig, setFontConfig] = useState<TemplateFontConfig | null>(null);
+  const [trimmerOpen, setTrimmerOpen] = useState(false);
+  const [trimTarget, setTrimTarget] = useState<"media" | "audio">("media");
+  const [pendingTrimFile, setPendingTrimFile] = useState<File | null>(null);
+
+  const handleMediaFileSelect = (file: File | null) => {
+    if (!file) {
+      setMediaFile(null);
+      return;
+    }
+    if (file.type.startsWith("video/")) {
+      setPendingTrimFile(file);
+      setTrimTarget("media");
+      setTrimmerOpen(true);
+    } else {
+      setMediaFile(file);
+    }
+  };
+
+  const handleAudioFileSelect = (file: File | null) => {
+    if (!file) {
+      setAudioFile(null);
+      return;
+    }
+    if (file.type.startsWith("audio/")) {
+      setPendingTrimFile(file);
+      setTrimTarget("audio");
+      setTrimmerOpen(true);
+    } else {
+      setAudioFile(file);
+    }
+  };
+
+  const handleTrimSave = (trimmedFile: File) => {
+    if (trimTarget === "media") {
+      setMediaFile(trimmedFile);
+      toast({ title: "Video Trimmed", description: `Trimmed to ${(trimmedFile.size / 1024 / 1024).toFixed(2)} MB.` });
+    } else {
+      setAudioFile(trimmedFile);
+      toast({ title: "Audio Trimmed", description: `Trimmed to ${(trimmedFile.size / 1024 / 1024).toFixed(2)} MB.` });
+    }
+    setPendingTrimFile(null);
+  };
+
+  const handleTrimSkip = () => {
+    if (pendingTrimFile) {
+      if (trimTarget === "media") {
+        setMediaFile(pendingTrimFile);
+      } else {
+        setAudioFile(pendingTrimFile);
+      }
+    }
+    setPendingTrimFile(null);
+  };
+
+  const openTrimmerForExisting = (target: "media" | "audio") => {
+    const f = target === "media" ? mediaFile : audioFile;
+    if (f) {
+      setPendingTrimFile(f);
+      setTrimTarget(target);
+      setTrimmerOpen(true);
+    }
+  };
   const [isFetching, setIsFetching] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -755,7 +818,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                       label="Replace Media File"
                       accept="image/*,video/*"
                       file={mediaFile}
-                      onFileSelect={setMediaFile}
+                      onFileSelect={handleMediaFileSelect}
                     />
                     <MediaLivePreview
                       file={mediaFile}
@@ -763,6 +826,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                       type="media"
                       srtContent={srtContent}
                       onClear={() => setMediaFile(null)}
+                      onTrim={mediaFile?.type.startsWith("video/") ? () => openTrimmerForExisting("media") : undefined}
                     />
                   </div>
 
@@ -772,7 +836,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                       label="Replace Audio File"
                       accept="audio/*"
                       file={audioFile}
-                      onFileSelect={setAudioFile}
+                      onFileSelect={handleAudioFileSelect}
                     />
                     <MediaLivePreview
                       file={audioFile}
@@ -780,6 +844,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                       type="audio"
                       srtContent={srtContent}
                       onClear={() => setAudioFile(null)}
+                      onTrim={audioFile ? () => openTrimmerForExisting("audio") : undefined}
                     />
                   </div>
 
@@ -894,6 +959,15 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
         title={uploadProgress !== null && uploadProgress < 100 ? "Uploading File…" : "Saving Changes…"}
         description={uploadStatus}
         progress={uploadProgress}
+      />
+
+      {/* Media Trimmer Dialog (Optional) */}
+      <MediaTrimmerDialog
+        open={trimmerOpen}
+        onOpenChange={setTrimmerOpen}
+        file={pendingTrimFile}
+        onSave={handleTrimSave}
+        onSkip={handleTrimSkip}
       />
     </div>
   );

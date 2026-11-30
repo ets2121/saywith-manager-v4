@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { Play, Pause, Volume2, VolumeX, Video, Music, Image as ImageIcon, X, Subtitles } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, Video, Music, Image as ImageIcon, X, Subtitles, Scissors } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { parseSrt, secondsToTime } from "@/lib/srt-utils";
 
@@ -9,11 +9,12 @@ interface MediaPreviewProps {
   file?: File | null;
   url?: string | null;
   onClear?: () => void;
+  onTrim?: () => void;
   type: "media" | "audio";
   srtContent?: string;
 }
 
-export function MediaLivePreview({ file, url, onClear, type, srtContent }: MediaPreviewProps) {
+export function MediaLivePreview({ file, url, onClear, onTrim, type, srtContent }: MediaPreviewProps) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -67,6 +68,18 @@ export function MediaLivePreview({ file, url, onClear, type, srtContent }: Media
                 <Subtitles className="h-3 w-3" />
                 Live Subtitles Sync
               </span>
+            )}
+            {isVideo && onTrim && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onTrim}
+                className="h-6 text-[11px] px-2 gap-1 border-primary/40 text-primary hover:bg-primary/10"
+              >
+                <Scissors className="h-3 w-3" />
+                Trim
+              </Button>
             )}
             {onClear && (
               <Button
@@ -143,6 +156,18 @@ export function MediaLivePreview({ file, url, onClear, type, srtContent }: Media
               <Subtitles className="h-3 w-3" />
               Subtitles Sync
             </span>
+          )}
+          {onTrim && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onTrim}
+              className="h-6 text-[11px] px-2 gap-1 border-primary/40 text-primary hover:bg-primary/10"
+            >
+              <Scissors className="h-3 w-3" />
+              Trim
+            </Button>
           )}
           {onClear && (
             <Button

@@ -19,6 +19,7 @@ import { Loader2, Copy, QrCode } from "lucide-react";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { FileUploader } from "./FileUploader";
 import { MediaLivePreview } from "./MediaLivePreview";
+import { MediaTrimmerDialog } from "./MediaTrimmerDialog";
 import { SrtStudio } from "./SrtStudio";
 import { TemplateCustomizerDialog, type TemplateFontConfig } from "./TemplateCustomizerDialog";
 import { cleanWatermarks } from "@/lib/srt-utils";
@@ -95,6 +96,68 @@ export function CreateForm({
   const [srtContent, setSrtContent] = useState<string>("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
   const [manualTemplate, setManualTemplate] = useState("");
   const [fontConfig, setFontConfig] = useState<TemplateFontConfig | null>(null);
+  const [trimmerOpen, setTrimmerOpen] = useState(false);
+  const [trimTarget, setTrimTarget] = useState<"media" | "audio">("media");
+  const [pendingTrimFile, setPendingTrimFile] = useState<File | null>(null);
+
+  const handleMediaFileSelect = (file: File | null) => {
+    if (!file) {
+      setMediaFile(null);
+      return;
+    }
+    if (file.type.startsWith("video/")) {
+      setPendingTrimFile(file);
+      setTrimTarget("media");
+      setTrimmerOpen(true);
+    } else {
+      setMediaFile(file);
+    }
+  };
+
+  const handleAudioFileSelect = (file: File | null) => {
+    if (!file) {
+      setAudioFile(null);
+      return;
+    }
+    if (file.type.startsWith("audio/")) {
+      setPendingTrimFile(file);
+      setTrimTarget("audio");
+      setTrimmerOpen(true);
+    } else {
+      setAudioFile(file);
+    }
+  };
+
+  const handleTrimSave = (trimmedFile: File) => {
+    if (trimTarget === "media") {
+      setMediaFile(trimmedFile);
+      toast({ title: "Video Trimmed", description: `Trimmed to ${(trimmedFile.size / 1024 / 1024).toFixed(2)} MB.` });
+    } else {
+      setAudioFile(trimmedFile);
+      toast({ title: "Audio Trimmed", description: `Trimmed to ${(trimmedFile.size / 1024 / 1024).toFixed(2)} MB.` });
+    }
+    setPendingTrimFile(null);
+  };
+
+  const handleTrimSkip = () => {
+    if (pendingTrimFile) {
+      if (trimTarget === "media") {
+        setMediaFile(pendingTrimFile);
+      } else {
+        setAudioFile(pendingTrimFile);
+      }
+    }
+    setPendingTrimFile(null);
+  };
+
+  const openTrimmerForExisting = (target: "media" | "audio") => {
+    const f = target === "media" ? mediaFile : audioFile;
+    if (f) {
+      setPendingTrimFile(f);
+      setTrimTarget(target);
+      setTrimmerOpen(true);
+    }
+  };
   const [isLoading, setIsLoading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [uploadStatus, setUploadStatus] = useState<string>("");
@@ -385,7 +448,7 @@ export function CreateForm({
                     label="Media File (Image or Video)"
                     accept="image/*,video/*"
                     file={mediaFile}
-                    onFileSelect={setMediaFile}
+                    onFileSelect={handleMediaFileSelect}
                   />
                   {mediaFile && (
                     <MediaLivePreview
@@ -393,6 +456,7 @@ export function CreateForm({
                       type="media"
                       srtContent={srtContent}
                       onClear={() => setMediaFile(null)}
+                      onTrim={mediaFile.type.startsWith("video/") ? () => openTrimmerForExisting("media") : undefined}
                     />
                   )}
                 </div>
@@ -403,7 +467,7 @@ export function CreateForm({
                     label="Audio Track (MP3)"
                     accept="audio/mpeg,audio/mp3,audio/*"
                     file={audioFile}
-                    onFileSelect={setAudioFile}
+                    onFileSelect={handleAudioFileSelect}
                   />
                   {audioFile && (
                     <MediaLivePreview
@@ -411,6 +475,7 @@ export function CreateForm({
                       type="audio"
                       srtContent={srtContent}
                       onClear={() => setAudioFile(null)}
+                      onTrim={() => openTrimmerForExisting("audio")}
                     />
                   )}
                 </div>
@@ -535,6 +600,15 @@ export function CreateForm({
         title={uploadProgress !== null && uploadProgress < 100 ? "Uploading File…" : "Saving Content…"}
         description={uploadStatus}
         progress={uploadProgress}
+      />
+
+      {/* Media Trimmer Dialog (Optional) */}
+      <MediaTrimmerDialog
+        open={trimmerOpen}
+        onOpenChange={setTrimmerOpen}
+        file={pendingTrimFile}
+        onSave={handleTrimSave}
+        onSkip={handleTrimSkip}
       />
     </>
   );
