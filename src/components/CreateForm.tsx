@@ -20,6 +20,7 @@ import { LoadingOverlay } from "./LoadingOverlay";
 import { FileUploader } from "./FileUploader";
 import { MediaLivePreview } from "./MediaLivePreview";
 import { SrtStudio } from "./SrtStudio";
+import { TemplateCustomizerDialog, type TemplateFontConfig } from "./TemplateCustomizerDialog";
 import { cleanWatermarks } from "@/lib/srt-utils";
 import { Progress } from "@/components/ui/progress";
 import templates from '@/lib/templates.json';
@@ -93,6 +94,7 @@ export function CreateForm({
   const [srtFile, setSrtFile] = useState<File | null>(null);
   const [srtContent, setSrtContent] = useState<string>("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
   const [manualTemplate, setManualTemplate] = useState("");
+  const [fontConfig, setFontConfig] = useState<TemplateFontConfig | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [uploadStatus, setUploadStatus] = useState<string>("");
@@ -224,6 +226,13 @@ export function CreateForm({
       dataToSave.srtContent = finalSrt;
 
       dataToSave.storageProvider = storageProvider;
+      if (fontConfig) {
+        dataToSave.fontConfig = fontConfig;
+        if (fontConfig.titleFont) dataToSave.titleFont = fontConfig.titleFont;
+        if (fontConfig.titleSize) dataToSave.titleSize = fontConfig.titleSize;
+        if (fontConfig.subtitleFont) dataToSave.subtitleFont = fontConfig.subtitleFont;
+        if (fontConfig.subtitleSize) dataToSave.subtitleSize = fontConfig.subtitleSize;
+      }
       dataToSave.createdAt = now;
       dataToSave.updatedAt = now;
 
@@ -233,6 +242,7 @@ export function CreateForm({
       copyToClipboard(`${baseUrl}${uniqueId}`);
       form.reset({ name: "", template: "", enabled: false, mute: false });
       setManualTemplate("");
+      setFontConfig(null);
       setMediaFile(null);
       setAudioFile(null);
       setSrtFile(null);
@@ -311,6 +321,23 @@ export function CreateForm({
                     </FormItem>
                   )}
                 />
+
+                {/* Template Typography & Font Customizer */}
+                <div className="pt-1">
+                  <TemplateCustomizerDialog
+                    templateValue={manualTemplate || form.watch("template") || "template1"}
+                    contentName={form.watch("name") || "SayWith Content Name"}
+                    sampleSubtitle={
+                      srtContent
+                        ? srtContent.split(/\r?\n\s*\r?\n/)[0]?.split(/\r?\n/).slice(2).join(" ") ||
+                          "Say it with style, make it unforgettable."
+                        : "Say it with style, make it unforgettable."
+                    }
+                    fontConfig={fontConfig}
+                    onSave={setFontConfig}
+                  />
+                </div>
+
                 <FormItem>
                   <FormLabel>Manual Template Value (Optional)</FormLabel>
                   <FormControl>

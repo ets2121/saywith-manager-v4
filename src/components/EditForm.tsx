@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import templates from '@/lib/templates.json';
 import type { StorageProvider } from "@/app/page";
 import { SrtStudio } from "./SrtStudio";
+import { TemplateCustomizerDialog, type TemplateFontConfig } from "./TemplateCustomizerDialog";
 import { cleanWatermarks } from "@/lib/srt-utils";
 import { deleteStorageFile, deleteStorageEntry } from "@/lib/storageCleanup";
 
@@ -50,6 +51,11 @@ interface DbData extends EditFormValues {
   R2audioPath?: string;
   R2mediaEXP?: string;
   R2audioEXP?: string;
+  fontConfig?: TemplateFontConfig | null;
+  titleFont?: string | null;
+  titleSize?: string | null;
+  subtitleFont?: string | null;
+  subtitleSize?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -105,6 +111,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
   const [srtFile, setSrtFile] = useState<File | null>(null);
   const [srtContent, setSrtContent] = useState("");
   const [manualTemplate, setManualTemplate] = useState("");
+  const [fontConfig, setFontConfig] = useState<TemplateFontConfig | null>(null);
   const [isFetching, setIsFetching] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -166,11 +173,26 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
       setSrtContent(loadedData.srtContent || "");
       setSrtFile(null);
       setManualTemplate(loadedData.template || "");
+
+      // Populate custom fonts if present, otherwise null for native defaults
+      if (loadedData.fontConfig) {
+        setFontConfig(loadedData.fontConfig);
+      } else if (loadedData.titleFont || loadedData.subtitleFont || loadedData.titleSize || loadedData.subtitleSize) {
+        setFontConfig({
+          titleFont: loadedData.titleFont || undefined,
+          titleSize: loadedData.titleSize || undefined,
+          subtitleFont: loadedData.subtitleFont || undefined,
+          subtitleSize: loadedData.subtitleSize || undefined,
+        });
+      } else {
+        setFontConfig(null);
+      }
     } else {
       form.reset({ name: "", template: "", enabled: false, mute: false });
       setSrtContent("");
       setSrtFile(null);
       setManualTemplate("");
+      setFontConfig(null);
     }
   }, [loadedData, form]);
 
@@ -339,6 +361,36 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
       finalSrtContent = cleanWatermarks(finalSrtContent);
       if (finalSrtContent !== loadedData.srtContent) {
         updates.srtContent = finalSrtContent;
+      }
+
+      // Check font customization updates
+      const currentConfigStr = JSON.stringify(fontConfig || null);
+      const loadedConfigStr = JSON.stringify(
+        loadedData.fontConfig ||
+        (loadedData.titleFont || loadedData.subtitleFont
+          ? {
+              titleFont: loadedData.titleFont || undefined,
+              titleSize: loadedData.titleSize || undefined,
+              subtitleFont: loadedData.subtitleFont || undefined,
+              subtitleSize: loadedData.subtitleSize || undefined,
+            }
+          : null)
+      );
+
+      if (currentConfigStr !== loadedConfigStr) {
+        if (fontConfig) {
+          updates.fontConfig = fontConfig;
+          updates.titleFont = fontConfig.titleFont || null;
+          updates.titleSize = fontConfig.titleSize || null;
+          updates.subtitleFont = fontConfig.subtitleFont || null;
+          updates.subtitleSize = fontConfig.subtitleSize || null;
+        } else {
+          updates.fontConfig = null;
+          updates.titleFont = null;
+          updates.titleSize = null;
+          updates.subtitleFont = null;
+          updates.subtitleSize = null;
+        }
       }
 
       if (Object.keys(updates).length > 0) {
@@ -617,6 +669,23 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                       </FormItem>
                     )}
                   />
+
+                  {/* Template Typography & Font Customizer */}
+                  <div className="pt-1">
+                    <TemplateCustomizerDialog
+                      templateValue={manualTemplate || form.watch("template") || loadedData.template || "template1"}
+                      contentName={form.watch("name") || loadedData.name || "SayWith Content Name"}
+                      sampleSubtitle={
+                        srtContent
+                          ? srtContent.split(/\r?\n\s*\r?\n/)[0]?.split(/\r?\n/).slice(2).join(" ") ||
+                            "Say it with style, make it unforgettable."
+                          : "Say it with style, make it unforgettable."
+                      }
+                      fontConfig={fontConfig}
+                      onSave={setFontConfig}
+                    />
+                  </div>
+
                   <FormItem>
                     <FormLabel>Manual Template Value</FormLabel>
                     <FormControl>
