@@ -42,6 +42,7 @@ import {
   Pilcrow,
   CheckCircle2,
   RefreshCw,
+  ListOrdered,
 } from "lucide-react";
 
 export interface SrtStudioProps {
@@ -863,3 +864,5 @@ export function SrtStudio({
     </Card>
   );
 }
+
+export const SrtAdjuster = SrtStudio;
