@@ -1,29 +1,32 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Play, Pause, Volume2, VolumeX, Video, Music, Image as ImageIcon, X } from "lucide-react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import { Play, Pause, Volume2, VolumeX, Video, Music, Image as ImageIcon, X, Subtitles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { parseSrt, secondsToTime } from "@/lib/srt-utils";
 
 interface MediaPreviewProps {
   file?: File | null;
   url?: string | null;
   onClear?: () => void;
   type: "media" | "audio";
+  srtContent?: string;
 }
 
-export function MediaLivePreview({ file, url, onClear, type }: MediaPreviewProps) {
+export function MediaLivePreview({ file, url, onClear, type, srtContent }: MediaPreviewProps) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
-  const audioRef = React.useRef<HTMLAudioElement | null>(null);
-  const videoRef = React.useRef<HTMLVideoElement | null>(null);
+  const [currentTime, setCurrentTime] = useState(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     if (file) {
-      const url = URL.createObjectURL(file);
-      setObjectUrl(url);
+      const u = URL.createObjectURL(file);
+      setObjectUrl(u);
       return () => {
-        URL.revokeObjectURL(url);
+        URL.revokeObjectURL(u);
       };
     } else if (url) {
       setObjectUrl(url);
@@ -31,6 +34,18 @@ export function MediaLivePreview({ file, url, onClear, type }: MediaPreviewProps
       setObjectUrl(null);
     }
   }, [file, url]);
+
+  // Parse cues for live subtitle overlay
+  const cues = useMemo(() => {
+    if (!srtContent) return [];
+    return parseSrt(srtContent);
+  }, [srtContent]);
+
+  // Find active cue at current playback time
+  const activeCue = useMemo(() => {
+    if (cues.length === 0) return null;
+    return cues.find((c) => currentTime >= c.start && currentTime <= c.end) || null;
+  }, [cues, currentTime]);
 
   if (!objectUrl) return null;
 
@@ -46,31 +61,50 @@ export function MediaLivePreview({ file, url, onClear, type }: MediaPreviewProps
             {isVideo ? "Video Preview" : "Image Preview"}
             {file && <span className="font-normal">({(file.size / (1024 * 1024)).toFixed(2)} MB)</span>}
           </span>
-          {onClear && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 text-muted-foreground hover:text-destructive"
-              onClick={onClear}
-              title="Remove file"
-            >
-              <X className="h-3.5 w-3.5" />
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            {cues.length > 0 && isVideo && (
+              <span className="flex items-center gap-1 text-[11px] text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20">
+                <Subtitles className="h-3 w-3" />
+                Live Subtitles Sync
+              </span>
+            )}
+            {onClear && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                onClick={onClear}
+                title="Remove file"
+              >
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </div>
         </div>
 
-        <div className="relative rounded-md overflow-hidden bg-black/60 flex items-center justify-center max-h-64 aspect-video">
+        <div className="relative rounded-md overflow-hidden bg-black/80 flex items-center justify-center max-h-72 aspect-video">
           {isVideo ? (
-            <video
-              ref={videoRef}
-              src={objectUrl}
-              controls
-              playsInline
-              className="max-h-64 w-full object-contain"
-            />
+            <>
+              <video
+                ref={videoRef}
+                src={objectUrl}
+                controls
+                playsInline
+                onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                className="max-h-72 w-full object-contain"
+              />
+              {/* Subtitle Overlay for Video */}
+              {activeCue && (
+                <div className="absolute bottom-12 left-4 right-4 pointer-events-none text-center transition-all animate-in fade-in-50">
+                  <span className="inline-block bg-black/85 text-white font-medium text-xs sm:text-sm px-3 py-1.5 rounded-md shadow-lg border border-white/10 max-w-[90%] break-words">
+                    {activeCue.text}
+                  </span>
+                </div>
+              )}
+            </>
           ) : (
-            <img src={objectUrl} alt="Preview" className="max-h-64 w-full object-contain" />
+            <img src={objectUrl} alt="Preview" className="max-h-72 w-full object-contain" />
           )}
         </div>
       </div>
@@ -100,21 +134,29 @@ export function MediaLivePreview({ file, url, onClear, type }: MediaPreviewProps
       <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground pb-1">
         <span className="flex items-center gap-1.5">
           <Music className="h-4 w-4 text-sky-400" />
-          Audio Preview
+          Audio Track Preview
           {file && <span className="font-normal">({(file.size / (1024 * 1024)).toFixed(2)} MB)</span>}
         </span>
-        {onClear && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6 text-muted-foreground hover:text-destructive"
-            onClick={onClear}
-            title="Remove file"
-          >
-            <X className="h-3.5 w-3.5" />
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {cues.length > 0 && (
+            <span className="flex items-center gap-1 text-[11px] text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded-full border border-sky-500/20">
+              <Subtitles className="h-3 w-3" />
+              Subtitles Sync
+            </span>
+          )}
+          {onClear && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6 text-muted-foreground hover:text-destructive"
+              onClick={onClear}
+              title="Remove file"
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="flex items-center gap-3 bg-background/60 p-2.5 rounded-md border border-border">
@@ -131,6 +173,7 @@ export function MediaLivePreview({ file, url, onClear, type }: MediaPreviewProps
         <audio
           ref={audioRef}
           src={objectUrl}
+          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
           onEnded={() => setIsPlaying(false)}
           className="w-full h-8 accent-primary"
           controls
@@ -146,7 +189,20 @@ export function MediaLivePreview({ file, url, onClear, type }: MediaPreviewProps
           {isMuted ? <VolumeX className="h-4 w-4 text-destructive" /> : <Volume2 className="h-4 w-4" />}
         </Button>
       </div>
+
+      {/* Active Subtitle Cue Box for Audio */}
+      {activeCue ? (
+        <div className="flex items-center gap-2 bg-black/60 p-2 rounded border border-primary/40 text-xs transition-all">
+          <span className="font-mono text-[10px] text-primary shrink-0">
+            [{secondsToTime(currentTime)}]
+          </span>
+          <span className="font-medium text-foreground break-words">{activeCue.text}</span>
+        </div>
+      ) : cues.length > 0 && isPlaying ? (
+        <div className="text-[11px] text-muted-foreground/60 italic text-center py-1">
+          (No subtitle dialogue at {secondsToTime(currentTime)})
+        </div>
+      ) : null}
     </div>
   );
 }
-

@@ -1,0 +1,865 @@
+"use client";
+
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import {
+  parseSrt,
+  compileSrt,
+  shiftSrtTime,
+  shiftAllCues,
+  redistributeSrt,
+  validateSrt,
+  cleanWatermarks,
+  secondsToTime,
+  timeToSeconds,
+  SrtCue,
+} from "@/lib/srt-utils";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+import { Textarea } from "./ui/textarea";
+import { Badge } from "./ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
+import { useToast } from "@/hooks/use-toast";
+import {
+  FileText,
+  Sliders,
+  Eye,
+  Plus,
+  Trash2,
+  Clock,
+  Search,
+  Copy,
+  Download,
+  Sparkles,
+  Undo2,
+  Check,
+  AlertCircle,
+  Play,
+  Pause,
+  ArrowRight,
+  TextCursorInput,
+  Pilcrow,
+  CheckCircle2,
+  RefreshCw,
+} from "lucide-react";
+
+export interface SrtStudioProps {
+  originalSrt?: string;
+  currentSrt: string;
+  onSrtChange: (newSrt: string) => void;
+  title?: string;
+  description?: string;
+}
+
+export function SrtStudio({
+  originalSrt = "",
+  currentSrt,
+  onSrtChange,
+  title = "Subtitles (SRT) Preview & Studio",
+  description = "Preview, edit individual subtitle cues, shift timings, or edit raw SRT text.",
+}: SrtStudioProps) {
+  const { toast } = useToast();
+
+  // Internal tab state
+  const [activeTab, setActiveTab] = useState<"preview" | "visual" | "raw" | "tools">("preview");
+
+  // Search filter in cue list
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Batch tools state
+  const [timeShiftMs, setTimeShiftMs] = useState("500");
+  const [findText, setFindText] = useState("");
+  const [replaceText, setReplaceText] = useState("");
+  const [wordsPerCue, setWordsPerCue] = useState("5");
+
+  // Editing cue inline
+  const [editingCueId, setEditingCueId] = useState<string | null>(null);
+  const [editStartTime, setEditStartTime] = useState("");
+  const [editEndTime, setEditEndTime] = useState("");
+  const [editText, setEditText] = useState("");
+
+  // Live playback simulation
+  const [isPlayingSim, setIsPlayingSim] = useState(false);
+  const [simCurrentTime, setSimCurrentTime] = useState(0);
+  const simIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Parse cues from currentSrt
+  const cues = useMemo(() => {
+    return parseSrt(currentSrt);
+  }, [currentSrt]);
+
+  // Validation
+  const validation = useMemo(() => {
+    return validateSrt(currentSrt);
+  }, [currentSrt]);
+
+  // Filtered cues for search
+  const filteredCues = useMemo(() => {
+    if (!searchQuery.trim()) return cues;
+    const query = searchQuery.toLowerCase();
+    return cues.filter(
+      (c) =>
+        c.text.toLowerCase().includes(query) ||
+        secondsToTime(c.start).includes(query) ||
+        secondsToTime(c.end).includes(query) ||
+        c.index.toString() === query
+    );
+  }, [cues, searchQuery]);
+
+  // Handle Playback simulation
+  useEffect(() => {
+    if (isPlayingSim) {
+      const startTime = Date.now() - simCurrentTime * 1000;
+      simIntervalRef.current = setInterval(() => {
+        const elapsed = (Date.now() - startTime) / 1000;
+        if (elapsed > validation.totalDurationSeconds + 2) {
+          setIsPlayingSim(false);
+          setSimCurrentTime(0);
+        } else {
+          setSimCurrentTime(elapsed);
+        }
+      }, 100);
+    } else {
+      if (simIntervalRef.current) clearInterval(simIntervalRef.current);
+    }
+
+    return () => {
+      if (simIntervalRef.current) clearInterval(simIntervalRef.current);
+    };
+  }, [isPlayingSim, validation.totalDurationSeconds]);
+
+  const toggleSimulation = () => {
+    if (isPlayingSim) {
+      setIsPlayingSim(false);
+    } else {
+      if (simCurrentTime >= validation.totalDurationSeconds) {
+        setSimCurrentTime(0);
+      }
+      setIsPlayingSim(true);
+    }
+  };
+
+  // Raw editor text change
+  const handleRawChange = (text: string) => {
+    onSrtChange(text);
+  };
+
+  // Format / Normalize raw text
+  const handleFormatSrt = () => {
+    try {
+      const parsed = parseSrt(currentSrt);
+      if (parsed.length === 0) {
+        toast({ variant: "destructive", title: "Cannot Format", description: "No valid SRT cues found." });
+        return;
+      }
+      const formatted = compileSrt(parsed);
+      onSrtChange(formatted);
+      toast({ title: "SRT Formatted", description: `Re-indexed ${parsed.length} cues cleanly.` });
+    } catch (e: any) {
+      toast({ variant: "destructive", title: "Formatting Error", description: e.message });
+    }
+  };
+
+  // Clean Watermarks
+  const handleCleanWatermarks = () => {
+    const cleaned = cleanWatermarks(currentSrt);
+    onSrtChange(cleaned);
+    toast({ title: "Watermarks Cleaned", description: 'Replaced TurboScribe messages with "made by SayWith".' });
+  };
+
+  // Copy to clipboard
+  const handleCopy = () => {
+    if (!currentSrt.trim()) {
+      toast({ variant: "destructive", title: "Empty SRT", description: "Nothing to copy." });
+      return;
+    }
+    navigator.clipboard.writeText(currentSrt);
+    toast({ title: "Copied!", description: "SRT content copied to clipboard." });
+  };
+
+  // Download .srt
+  const handleDownload = () => {
+    if (!currentSrt.trim()) {
+      toast({ variant: "destructive", title: "Empty SRT", description: "Nothing to download." });
+      return;
+    }
+    const blob = new Blob([currentSrt], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `subtitles_${Date.now()}.srt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast({ title: "Downloaded", description: "SRT file downloaded." });
+  };
+
+  // Reset to original
+  const handleReset = () => {
+    if (originalSrt) {
+      onSrtChange(originalSrt);
+      toast({ title: "Reset", description: "Restored to original SRT content." });
+    } else {
+      onSrtChange("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
+      toast({ title: "Reset", description: "Reset to default placeholder cue." });
+    }
+  };
+
+  // Shift all cues
+  const applyTimeShift = (direction: "add" | "subtract") => {
+    const shiftMs = Math.abs(parseFloat(timeShiftMs));
+    if (isNaN(shiftMs) || shiftMs === 0) {
+      toast({ variant: "destructive", title: "Invalid shift", description: "Please enter a valid millisecond number." });
+      return;
+    }
+    const shiftSeconds = direction === "add" ? shiftMs / 1000 : -shiftMs / 1000;
+    try {
+      const parsed = parseSrt(currentSrt);
+      const shifted = shiftAllCues(parsed, shiftSeconds);
+      const compiled = compileSrt(shifted);
+      onSrtChange(compiled);
+      toast({
+        title: "Timing Shifted",
+        description: `${direction === "add" ? "Advanced" : "Delayed"} all cues by ${shiftMs}ms.`,
+      });
+    } catch (e: any) {
+      toast({ variant: "destructive", title: "Shift Error", description: e.message });
+    }
+  };
+
+  // Find & Replace
+  const handleFindAndReplace = () => {
+    if (!findText) {
+      toast({ variant: "destructive", title: "Find text empty", description: "Please enter text to find." });
+      return;
+    }
+    try {
+      const regex = new RegExp(findText, "gi");
+      const updated = currentSrt.replace(regex, replaceText);
+      onSrtChange(updated);
+      toast({ title: "Replaced", description: `Replaced occurrences of "${findText}" with "${replaceText}".` });
+    } catch (e: any) {
+      toast({ variant: "destructive", title: "Replace Error", description: e.message });
+    }
+  };
+
+  // Redistribute words
+  const handleRedistribute = () => {
+    const words = parseInt(wordsPerCue, 10);
+    if (isNaN(words) || words <= 0) {
+      toast({ variant: "destructive", title: "Invalid word count", description: "Please enter a positive number." });
+      return;
+    }
+    try {
+      const updated = redistributeSrt(currentSrt, words);
+      onSrtChange(updated);
+      toast({ title: "Redistributed", description: `Re-split subtitles to maximum ${words} words per cue.` });
+    } catch (e: any) {
+      toast({ variant: "destructive", title: "Error", description: e.message });
+    }
+  };
+
+  // Start inline editing a cue
+  const handleStartEditCue = (cue: SrtCue) => {
+    setEditingCueId(cue.id);
+    setEditStartTime(secondsToTime(cue.start));
+    setEditEndTime(secondsToTime(cue.end));
+    setEditText(cue.text);
+  };
+
+  // Save inline edit
+  const handleSaveCue = (id: string) => {
+    const startSec = timeToSeconds(editStartTime);
+    const endSec = timeToSeconds(editEndTime);
+
+    if (endSec <= startSec) {
+      toast({
+        variant: "destructive",
+        title: "Invalid Timing",
+        description: "End time must be greater than start time.",
+      });
+      return;
+    }
+
+    const updatedCues = cues.map((c) => {
+      if (c.id === id) {
+        return {
+          ...c,
+          start: startSec,
+          end: endSec,
+          text: editText.trim(),
+        };
+      }
+      return c;
+    });
+
+    onSrtChange(compileSrt(updatedCues));
+    setEditingCueId(null);
+    toast({ title: "Cue Updated", description: "Subtitle cue updated successfully." });
+  };
+
+  // Cancel inline edit
+  const handleCancelEdit = () => {
+    setEditingCueId(null);
+  };
+
+  // Delete a cue
+  const handleDeleteCue = (id: string) => {
+    const updatedCues = cues.filter((c) => c.id !== id);
+    onSrtChange(compileSrt(updatedCues));
+    toast({ title: "Cue Deleted", description: "Cue removed and subsequent cues re-indexed." });
+  };
+
+  // Shift single cue
+  const handleShiftSingleCue = (id: string, deltaSeconds: number) => {
+    const updatedCues = cues.map((c) => {
+      if (c.id === id) {
+        return shiftSrtTime(c, deltaSeconds);
+      }
+      return c;
+    });
+    onSrtChange(compileSrt(updatedCues));
+  };
+
+  // Add new cue at the end
+  const handleAddNewCue = () => {
+    const lastCue = cues[cues.length - 1];
+    const newStart = lastCue ? lastCue.end + 0.5 : 0;
+    const newEnd = newStart + 3.0;
+
+    const newCue: SrtCue = {
+      id: `cue-new-${Date.now()}`,
+      index: cues.length + 1,
+      start: newStart,
+      end: newEnd,
+      text: "New subtitle line",
+    };
+
+    const updatedCues = [...cues, newCue];
+    onSrtChange(compileSrt(updatedCues));
+    handleStartEditCue(newCue);
+    toast({ title: "Cue Added", description: `Added cue #${newCue.index}. You can edit it now.` });
+  };
+
+  return (
+    <Card className="border-border bg-card/60 shadow-sm overflow-hidden">
+      <CardHeader className="pb-3 border-b border-border bg-muted/20">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <FileText className="h-5 w-5 text-primary" />
+              <CardTitle className="text-lg font-bold">{title}</CardTitle>
+            </div>
+            <CardDescription className="text-xs sm:text-sm mt-0.5">{description}</CardDescription>
+          </div>
+
+          {/* Quick status badges */}
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <Badge variant="outline" className="text-xs font-mono bg-background">
+              {validation.cueCount} {validation.cueCount === 1 ? "Cue" : "Cues"}
+            </Badge>
+            {validation.totalDurationSeconds > 0 && (
+              <Badge variant="secondary" className="text-xs font-mono">
+                {secondsToTime(validation.totalDurationSeconds)}
+              </Badge>
+            )}
+            {validation.valid ? (
+              <Badge className="bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px] gap-1">
+                <CheckCircle2 className="h-3 w-3" />
+                Valid SRT
+              </Badge>
+            ) : (
+              <Badge variant="destructive" className="text-[11px] gap-1">
+                <AlertCircle className="h-3 w-3" />
+                Format Notice
+              </Badge>
+            )}
+          </div>
+        </div>
+
+        {/* Global Action Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/50">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleCopy}
+              className="h-7 px-2.5 text-xs gap-1"
+              title="Copy all SRT text to clipboard"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Copy
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleDownload}
+              className="h-7 px-2.5 text-xs gap-1"
+              title="Download as .srt file"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleFormatSrt}
+              className="h-7 px-2.5 text-xs gap-1"
+              title="Re-index cues 1, 2, 3... and clean formatting"
+            >
+              <RefreshCw className="h-3.5 w-3.5 text-sky-400" />
+              Format
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleCleanWatermarks}
+              className="h-7 px-2.5 text-xs gap-1"
+              title="Replace TurboScribe notice with 'made by SayWith'"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+              Clean Watermarks
+            </Button>
+          </div>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleReset}
+            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground gap-1"
+            title="Reset to original content"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+            Reset
+          </Button>
+        </div>
+      </CardHeader>
+
+      <CardContent className="p-4 space-y-4">
+        {/* Navigation Tabs */}
+        <Tabs value={activeTab} onValueChange={(val) => setActiveTab(val as any)} className="w-full">
+          <TabsList className="grid w-full grid-cols-4 bg-muted/60 p-0.5 text-xs h-9">
+            <TabsTrigger value="preview" className="gap-1.5 text-xs">
+              <Eye className="h-3.5 w-3.5" />
+              <span>Live Preview</span>
+            </TabsTrigger>
+            <TabsTrigger value="visual" className="gap-1.5 text-xs">
+              <ListOrdered className="h-3.5 w-3.5" />
+              <span>Cue Editor ({cues.length})</span>
+            </TabsTrigger>
+            <TabsTrigger value="raw" className="gap-1.5 text-xs">
+              <FileText className="h-3.5 w-3.5" />
+              <span>Raw SRT</span>
+            </TabsTrigger>
+            <TabsTrigger value="tools" className="gap-1.5 text-xs">
+              <Sliders className="h-3.5 w-3.5" />
+              <span>Timing Tools</span>
+            </TabsTrigger>
+          </TabsList>
+
+          {/* TAB 1: LIVE PREVIEW & TIMELINE */}
+          <TabsContent value="preview" className="mt-4 space-y-3">
+            {/* Live simulation banner */}
+            <div className="flex items-center justify-between bg-background/80 p-2.5 rounded-lg border border-border">
+              <div className="flex items-center gap-3">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={toggleSimulation}
+                  className="h-8 px-3 gap-1.5 text-xs font-semibold"
+                >
+                  {isPlayingSim ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}
+                  {isPlayingSim ? "Pause Simulation" : "Play Preview Simulation"}
+                </Button>
+                <div className="text-xs font-mono text-muted-foreground">
+                  Time: <span className="text-foreground font-semibold">{secondsToTime(simCurrentTime)}</span> /{" "}
+                  {secondsToTime(validation.totalDurationSeconds)}
+                </div>
+              </div>
+
+              {/* Active cue banner */}
+              {isPlayingSim && (
+                <Badge className="bg-primary/20 text-primary border border-primary/40 animate-pulse text-xs">
+                  Active Playback
+                </Badge>
+              )}
+            </div>
+
+            {/* Subtitle Cue Stream Preview */}
+            <div className="relative rounded-lg border border-border bg-black/40 overflow-hidden">
+              {cues.length === 0 ? (
+                <div className="p-8 text-center text-muted-foreground text-sm">
+                  <FileText className="h-8 w-8 mx-auto mb-2 opacity-40" />
+                  No subtitles found. Upload an SRT file, add a cue, or type into the Raw SRT editor.
+                </div>
+              ) : (
+                <div className="max-h-80 overflow-y-auto divide-y divide-border/40 p-2 space-y-1">
+                  {cues.map((cue) => {
+                    const isActive = isPlayingSim && simCurrentTime >= cue.start && simCurrentTime <= cue.end;
+                    const duration = (cue.end - cue.start).toFixed(1);
+
+                    return (
+                      <div
+                        key={cue.id}
+                        className={`p-2.5 rounded-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                          isActive
+                            ? "bg-primary/20 border border-primary text-foreground shadow-md"
+                            : "hover:bg-muted/40 text-foreground/90"
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span
+                            className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold shrink-0 ${
+                              isActive ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                            }`}
+                          >
+                            #{cue.index}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium leading-relaxed break-words">{cue.text}</p>
+                            <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5 font-mono">
+                              <span>{secondsToTime(cue.start)}</span>
+                              <ArrowRight className="h-3 w-3 inline text-muted-foreground/60" />
+                              <span>{secondsToTime(cue.end)}</span>
+                              <span className="text-[10px] text-muted-foreground/60">({duration}s)</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0 self-end sm:self-center">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 px-2 text-[11px]"
+                            onClick={() => {
+                              setActiveTab("visual");
+                              handleStartEditCue(cue);
+                            }}
+                          >
+                            Edit
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          {/* TAB 2: VISUAL CUE EDITOR */}
+          <TabsContent value="visual" className="mt-4 space-y-3">
+            {/* Search and Add Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search subtitles..."
+                  className="pl-8 h-8 text-xs"
+                />
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleAddNewCue}
+                className="h-8 px-3 text-xs gap-1.5 shrink-0 bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add New Cue
+              </Button>
+            </div>
+
+            {/* List of Cues */}
+            <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+              {filteredCues.length === 0 ? (
+                <div className="p-6 text-center text-muted-foreground text-xs border border-dashed border-border rounded-lg">
+                  {searchQuery ? "No cues match your search." : "No subtitle cues found."}
+                </div>
+              ) : (
+                filteredCues.map((cue) => {
+                  const isEditing = editingCueId === cue.id;
+
+                  if (isEditing) {
+                    return (
+                      <div
+                        key={cue.id}
+                        className="p-3 rounded-lg border-2 border-primary bg-background/90 space-y-3 shadow-lg"
+                      >
+                        <div className="flex items-center justify-between text-xs font-semibold text-primary">
+                          <span>Editing Cue #{cue.index}</span>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="space-y-1">
+                            <Label className="text-[11px] text-muted-foreground flex items-center gap-1">
+                              <Clock className="h-3 w-3" /> Start (HH:MM:SS,mmm)
+                            </Label>
+                            <Input
+                              value={editStartTime}
+                              onChange={(e) => setEditStartTime(e.target.value)}
+                              className="h-8 font-mono text-xs"
+                              placeholder="00:00:00,000"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-[11px] text-muted-foreground flex items-center gap-1">
+                              <Clock className="h-3 w-3" /> End (HH:MM:SS,mmm)
+                            </Label>
+                            <Input
+                              value={editEndTime}
+                              onChange={(e) => setEditEndTime(e.target.value)}
+                              className="h-8 font-mono text-xs"
+                              placeholder="00:00:05,000"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-muted-foreground">Subtitle Text</Label>
+                          <Textarea
+                            value={editText}
+                            onChange={(e) => setEditText(e.target.value)}
+                            rows={2}
+                            className="text-xs resize-none"
+                            placeholder="Enter subtitle dialogue..."
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-3 text-xs"
+                            onClick={handleCancelEdit}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-7 px-3 text-xs gap-1 bg-primary text-primary-foreground"
+                            onClick={() => handleSaveCue(cue.id)}
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Save Cue
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={cue.id}
+                      className="p-2.5 rounded-lg border border-border bg-background/50 hover:bg-muted/30 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span className="text-[11px] font-mono px-1.5 py-0.5 rounded font-bold bg-muted text-muted-foreground shrink-0">
+                          #{cue.index}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-foreground break-words">{cue.text}</p>
+                          <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-mono mt-0.5">
+                            <span>{secondsToTime(cue.start)}</span>
+                            <span>&rarr;</span>
+                            <span>{secondsToTime(cue.end)}</span>
+                            <span className="text-[10px]">({(cue.end - cue.start).toFixed(1)}s)</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0 self-end sm:self-center">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-xs text-muted-foreground hover:text-foreground"
+                          title="Shift cue -0.5s"
+                          onClick={() => handleShiftSingleCue(cue.id, -0.5)}
+                        >
+                          -0.5s
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-xs text-muted-foreground hover:text-foreground"
+                          title="Shift cue +0.5s"
+                          onClick={() => handleShiftSingleCue(cue.id, 0.5)}
+                        >
+                          +0.5s
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2.5 text-xs"
+                          onClick={() => handleStartEditCue(cue)}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                          title="Delete cue"
+                          onClick={() => handleDeleteCue(cue.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </TabsContent>
+
+          {/* TAB 3: RAW TEXT EDITOR */}
+          <TabsContent value="raw" className="mt-4 space-y-3">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <Label htmlFor="raw-srt" className="text-xs">
+                  Raw SRT Format (Index, Timestamps, Text)
+                </Label>
+                <span>{currentSrt.length} characters</span>
+              </div>
+              <Textarea
+                id="raw-srt"
+                value={currentSrt}
+                onChange={(e) => handleRawChange(e.target.value)}
+                placeholder={"1\n00:00:00,000 --> 00:00:05,000\nYour subtitle here"}
+                rows={12}
+                className="font-mono text-xs leading-relaxed bg-background/80 border-border resize-y"
+              />
+            </div>
+
+            {/* Validation alert */}
+            {!validation.valid && (
+              <div className="p-3 rounded-md bg-destructive/10 border border-destructive/30 text-destructive text-xs space-y-1">
+                <div className="font-semibold flex items-center gap-1.5">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                  Format Warning:
+                </div>
+                <ul className="list-disc pl-5 space-y-0.5">
+                  {validation.errors.slice(0, 3).map((err, i) => (
+                    <li key={i}>{err}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </TabsContent>
+
+          {/* TAB 4: BATCH TIMING & TOOLS */}
+          <TabsContent value="tools" className="mt-4 space-y-4">
+            {/* Global Time Shift */}
+            <div className="p-3.5 rounded-lg border border-border bg-background/50 space-y-2.5">
+              <Label className="text-xs font-semibold flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-primary" /> Global Time Shift
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Shift all subtitle cues forward or backward in time simultaneously.
+              </p>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <Input
+                  type="number"
+                  value={timeShiftMs}
+                  onChange={(e) => setTimeShiftMs(e.target.value)}
+                  placeholder="500"
+                  className="h-8 text-xs font-mono sm:w-44"
+                />
+                <span className="text-xs text-muted-foreground self-center hidden sm:inline">ms</span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => applyTimeShift("add")}
+                    className="h-8 text-xs"
+                  >
+                    + Advance (+{timeShiftMs}ms)
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => applyTimeShift("subtract")}
+                    className="h-8 text-xs"
+                  >
+                    - Delay (-{timeShiftMs}ms)
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Find and Replace */}
+            <div className="p-3.5 rounded-lg border border-border bg-background/50 space-y-2.5">
+              <Label className="text-xs font-semibold flex items-center gap-1.5">
+                <TextCursorInput className="h-3.5 w-3.5 text-primary" /> Global Find &amp; Replace
+              </Label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <Input
+                  value={findText}
+                  onChange={(e) => setFindText(e.target.value)}
+                  placeholder="Text to find..."
+                  className="h-8 text-xs"
+                />
+                <Input
+                  value={replaceText}
+                  onChange={(e) => setReplaceText(e.target.value)}
+                  placeholder="Replace with..."
+                  className="h-8 text-xs"
+                />
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={handleFindAndReplace}
+                className="h-8 text-xs w-full"
+              >
+                Apply Replacement
+              </Button>
+            </div>
+
+            {/* Auto Redistribute */}
+            <div className="p-3.5 rounded-lg border border-border bg-background/50 space-y-2.5">
+              <Label className="text-xs font-semibold flex items-center gap-1.5">
+                <Pilcrow className="h-3.5 w-3.5 text-primary" /> Redistribute Subtitle Cues
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Splits dense subtitle cues into shorter, more readable segments with proportional duration.
+              </p>
+              <div className="flex items-center gap-2">
+                <Input
+                  type="number"
+                  value={wordsPerCue}
+                  onChange={(e) => setWordsPerCue(e.target.value)}
+                  placeholder="5"
+                  className="h-8 text-xs font-mono w-28"
+                />
+                <span className="text-xs text-muted-foreground">max words per cue</span>
+                <Button type="button" size="sm" variant="outline" onClick={handleRedistribute} className="h-8 text-xs">
+                  Redistribute
+                </Button>
+              </div>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </CardContent>
+    </Card>
+  );
+}

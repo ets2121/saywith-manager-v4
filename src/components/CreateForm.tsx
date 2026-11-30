@@ -19,6 +19,8 @@ import { Loader2, Copy, QrCode } from "lucide-react";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { FileUploader } from "./FileUploader";
 import { MediaLivePreview } from "./MediaLivePreview";
+import { SrtStudio } from "./SrtStudio";
+import { cleanWatermarks } from "@/lib/srt-utils";
 import { Progress } from "@/components/ui/progress";
 import templates from '@/lib/templates.json';
 import type { StorageProvider } from "@/app/page";
@@ -89,6 +91,7 @@ export function CreateForm({
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [srtFile, setSrtFile] = useState<File | null>(null);
+  const [srtContent, setSrtContent] = useState<string>("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
   const [manualTemplate, setManualTemplate] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -216,13 +219,9 @@ export function CreateForm({
       }
 
       setUploadStatus("Saving subtitles & database entry...");
-      if (srtFile) {
-        let srtContent = await readFileAsText(srtFile);
-        srtContent = srtContent.replace(/Transcribed by TurboScribe\.ai\. Go Unlimited to remove this message/g, "made by SayWith");
-        dataToSave.srtContent = srtContent;
-      } else {
-        dataToSave.srtContent = "1\n00:00:00,000 --> 00:00:05,000\nSayWith";
-      }
+      let finalSrt = srtContent && srtContent.trim() ? srtContent : "1\n00:00:00,000 --> 00:00:05,000\nSayWith";
+      finalSrt = cleanWatermarks(finalSrt);
+      dataToSave.srtContent = finalSrt;
 
       dataToSave.storageProvider = storageProvider;
       dataToSave.createdAt = now;
@@ -237,6 +236,7 @@ export function CreateForm({
       setMediaFile(null);
       setAudioFile(null);
       setSrtFile(null);
+      setSrtContent("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
     } catch (error: any) {
       console.error("Error creating entry:", error);
       toast({
@@ -338,6 +338,7 @@ export function CreateForm({
                     <MediaLivePreview
                       file={mediaFile}
                       type="media"
+                      srtContent={srtContent}
                       onClear={() => setMediaFile(null)}
                     />
                   )}
@@ -355,18 +356,40 @@ export function CreateForm({
                     <MediaLivePreview
                       file={audioFile}
                       type="audio"
+                      srtContent={srtContent}
                       onClear={() => setAudioFile(null)}
                     />
                   )}
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-3">
                   <FileUploader
                     id="srt-file"
                     label="Subtitles File (.srt or .txt)"
                     accept=".srt,.txt"
                     file={srtFile}
-                    onFileSelect={setSrtFile}
+                    onFileSelect={async (file) => {
+                      setSrtFile(file);
+                      if (file) {
+                        try {
+                          let text = await readFileAsText(file);
+                          text = cleanWatermarks(text);
+                          setSrtContent(text);
+                          toast({ title: "SRT File Loaded", description: `Loaded "${file.name}" into preview & editor.` });
+                        } catch (err: any) {
+                          toast({ variant: "destructive", title: "Failed to read SRT file", description: err.message });
+                        }
+                      }
+                    }}
+                  />
+
+                  {/* Live SRT Preview & Studio */}
+                  <SrtStudio
+                    originalSrt={srtContent}
+                    currentSrt={srtContent}
+                    onSrtChange={setSrtContent}
+                    title="Subtitles Preview & Studio"
+                    description="Live cue stream, inline subtitle editor, and batch timing tools."
                   />
                 </div>
               </div>

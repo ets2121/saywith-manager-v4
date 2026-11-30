@@ -23,7 +23,8 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import templates from '@/lib/templates.json';
 import type { StorageProvider } from "@/app/page";
-import { SrtAdjuster } from "./SrtAdjuster";
+import { SrtAdjuster, SrtStudio } from "./SrtStudio";
+import { cleanWatermarks } from "@/lib/srt-utils";
 import { deleteStorageFile, deleteStorageEntry } from "@/lib/storageCleanup";
 
 const formSchema = z.object({
@@ -163,10 +164,12 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
         mute: loadedData.mute || false,
       });
       setSrtContent(loadedData.srtContent || "");
+      setSrtFile(null);
       setManualTemplate(loadedData.template || "");
     } else {
       form.reset({ name: "", template: "", enabled: false, mute: false });
       setSrtContent("");
+      setSrtFile(null);
       setManualTemplate("");
     }
   }, [loadedData, form]);
@@ -332,16 +335,8 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
         }
       }
 
-      let finalSrtContent = srtContent;
-      if (srtFile) {
-        finalSrtContent = await readFileAsText(srtFile);
-      }
-
-      if (finalSrtContent.trim() === "") {
-        finalSrtContent = "1\n00:00:00,000 --> 00:00:05,000\nSayWith";
-      }
-
-      finalSrtContent = finalSrtContent.replace(/Transcribed by TurboScribe\.ai\. Go Unlimited to remove this message/g, "made by SayWith");
+      let finalSrtContent = srtContent.trim() ? srtContent : "1\n00:00:00,000 --> 00:00:05,000\nSayWith";
+      finalSrtContent = cleanWatermarks(finalSrtContent);
       if (finalSrtContent !== loadedData.srtContent) {
         updates.srtContent = finalSrtContent;
       }
@@ -648,6 +643,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                       file={mediaFile}
                       url={!mediaFile ? loadedData.mediaUrl : null}
                       type="media"
+                      srtContent={srtContent}
                       onClear={() => setMediaFile(null)}
                     />
                   </div>
@@ -664,6 +660,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                       file={audioFile}
                       url={!audioFile ? loadedData.audioUrl : null}
                       type="audio"
+                      srtContent={srtContent}
                       onClear={() => setAudioFile(null)}
                     />
                   </div>
@@ -674,14 +671,32 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                       label="Upload New SRT File"
                       accept=".srt,.txt"
                       file={srtFile}
-                      onFileSelect={setSrtFile}
+                      onFileSelect={async (file) => {
+                        setSrtFile(file);
+                        if (file) {
+                          try {
+                            let text = await readFileAsText(file);
+                            text = cleanWatermarks(text);
+                            setSrtContent(text);
+                            toast({ title: "SRT File Loaded", description: `Loaded "${file.name}" into editor and preview.` });
+                          } catch (err: any) {
+                            toast({ variant: "destructive", title: "Failed to read SRT file", description: err.message });
+                          }
+                        }
+                      }}
                     />
                   </div>
                 </div>
 
-                {/* In-Browser SRT Subtitle Adjuster */}
+                {/* In-Browser SRT Subtitle Studio & Preview */}
                 <div className="border-t border-border pt-4">
-                  <SrtAdjuster originalSrt={loadedData.srtContent || ""} currentSrt={srtContent} onSrtChange={setSrtContent} />
+                  <SrtStudio
+                    originalSrt={loadedData.srtContent || ""}
+                    currentSrt={srtContent}
+                    onSrtChange={setSrtContent}
+                    title="Subtitles (SRT) Preview & Studio"
+                    description="Live cue stream, interactive cue editor, batch timing tools, or raw SRT editing."
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border pt-4">
