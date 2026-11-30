@@ -6,6 +6,7 @@ import {
   FONT_SIZE_PRESETS_TITLE,
   FONT_SIZE_PRESETS_SUBTITLE,
   getGoogleFontHref,
+  getFontFamilyCss,
 } from "@/lib/fontCatalog";
 import {
   getTemplateDefault,
@@ -346,7 +347,7 @@ export function TemplateCustomizerDialog({
               </p>
               <h2
                 style={{
-                  fontFamily: `'${effectiveTitleFont}', sans-serif`,
+                  fontFamily: getFontFamilyCss(effectiveTitleFont),
                   fontSize: titleSizeNum < 12 ? "12px" : `${titleSizeNum}px`,
                   lineHeight: 1.2,
                   fontWeight: templateDefault.titleWeight || "700",
@@ -371,7 +372,7 @@ export function TemplateCustomizerDialog({
               </p>
               <p
                 style={{
-                  fontFamily: `'${effectiveSubFont}', sans-serif`,
+                  fontFamily: getFontFamilyCss(effectiveSubFont),
                   fontSize: subtitleSizeNum < 12 ? "12px" : `${subtitleSizeNum}px`,
                   lineHeight: 1.35,
                   fontWeight: templateDefault.subtitleWeight || "400",

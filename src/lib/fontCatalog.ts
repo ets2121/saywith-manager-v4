@@ -70,3 +70,24 @@ export function getGoogleFontHref(fontFamilies: (string | undefined)[]): string 
 
   return `https://fonts.googleapis.com/css2?${unique.map((u) => `family=${u}`).join("&")}&display=swap`;
 }
+
+export function getFontFallback(fontName: string): string {
+  const match = AVAILABLE_FONTS.find((opt) => opt.value.toLowerCase() === fontName.toLowerCase());
+  if (!match) return "sans-serif";
+  switch (match.category) {
+    case "Cursive / Script":
+      return "cursive";
+    case "Serif":
+      return "serif";
+    case "Vintage / Monospace":
+      return "monospace";
+    default:
+      return "sans-serif";
+  }
+}
+
+export function getFontFamilyCss(fontName: string): string {
+  const fallback = getFontFallback(fontName);
+  return `'${fontName}', ${fallback}`;
+}
+
