@@ -96,6 +96,22 @@ const formatPreviewSubtitle = (text: string, maxWords: number = 4): string => {
   return formatted.trim();
 };
 
+const isColorDark = (color: string): boolean => {
+  if (!color || color === "default") return false;
+  let hex = color.trim().replace("#", "");
+  if (hex.length === 3) {
+    hex = hex.split("").map((c) => c + c).join("");
+  }
+  if (hex.length === 6) {
+    const r = parseInt(hex.substring(0, 2), 16);
+    const g = parseInt(hex.substring(2, 4), 16);
+    const b = parseInt(hex.substring(4, 6), 16);
+    const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+    return brightness < 155;
+  }
+  return false;
+};
+
 export function TemplateCustomizerDialog({
   templateValue,
   contentName = "SayWith Content Name",
@@ -114,8 +130,10 @@ export function TemplateCustomizerDialog({
 
   const defaultTitleFont = templateDefault.titleFont || "Poppins";
   const defaultTitleSizeNum = parseInt(templateDefault.titleSize || "24", 10) || 24;
+  const defaultTitleColor = templateDefault.titleColor || "#ffffff";
   const defaultSubFont = templateDefault.subtitleFont || "Inter";
   const defaultSubSizeNum = parseInt(templateDefault.subtitleSize || "18", 10) || 18;
+  const defaultSubColor = templateDefault.subtitleColor || "#e4e4e7";
 
   // Local editing draft state
   const [titleFont, setTitleFont] = useState<string>("default");
@@ -156,9 +174,14 @@ export function TemplateCustomizerDialog({
     }
   }, [open, fontConfig, defaultTitleSizeNum, defaultSubSizeNum]);
 
-  // Compute effective fonts to render accurate preview
+  // Compute effective fonts and colors to render accurate preview
   const effectiveTitleFont = titleFont !== "default" ? titleFont : defaultTitleFont;
+  const effectiveTitleColor = titleColor !== "default" ? titleColor : defaultTitleColor;
   const effectiveSubFont = subtitleFont !== "default" ? subtitleFont : defaultSubFont;
+  const effectiveSubColor = subtitleColor !== "default" ? subtitleColor : defaultSubColor;
+
+  // Determine if canvas contrast should be light (when effective text is dark, e.g. T16, T14, T4)
+  const isDarkContent = isColorDark(effectiveTitleColor) || isColorDark(effectiveSubColor);
 
   // Load Google Fonts for preview dynamically
   const fontUrl = useMemo(() => {
@@ -188,8 +211,8 @@ export function TemplateCustomizerDialog({
       subtitleSizeNum !== defaultSubSizeNum;
     const isWordsChanged = subtitleMaxWordsNum !== 4;
     const isColorChanged =
-      (titleColor !== "default" && titleColor !== "") ||
-      (subtitleColor !== "default" && subtitleColor !== "");
+      (titleColor !== "default" && titleColor !== "" && titleColor.toLowerCase() !== defaultTitleColor.toLowerCase()) ||
+      (subtitleColor !== "default" && subtitleColor !== "" && subtitleColor.toLowerCase() !== defaultSubColor.toLowerCase());
     return Boolean(isFontChanged || isSizeChanged || isWordsChanged || isColorChanged);
   }, [
     titleFont,
@@ -203,6 +226,8 @@ export function TemplateCustomizerDialog({
     defaultSubFont,
     defaultTitleSizeNum,
     defaultSubSizeNum,
+    defaultTitleColor,
+    defaultSubColor,
   ]);
 
   const hasSavedConfig = Boolean(
@@ -219,10 +244,10 @@ export function TemplateCustomizerDialog({
   const handleApply = () => {
     const isDefaultTitleFont = titleFont === "default" || titleFont === defaultTitleFont;
     const isDefaultTitleSize = titleSizeNum === defaultTitleSizeNum;
-    const isDefaultTitleColor = !titleColor || titleColor === "default";
+    const isDefaultTitleColor = !titleColor || titleColor === "default" || titleColor.toLowerCase() === defaultTitleColor.toLowerCase();
     const isDefaultSubFont = subtitleFont === "default" || subtitleFont === defaultSubFont;
     const isDefaultSubSize = subtitleSizeNum === defaultSubSizeNum;
-    const isDefaultSubColor = !subtitleColor || subtitleColor === "default";
+    const isDefaultSubColor = !subtitleColor || subtitleColor === "default" || subtitleColor.toLowerCase() === defaultSubColor.toLowerCase();
     const isDefaultMaxWords = subtitleMaxWordsNum === 4;
 
     if (
@@ -243,7 +268,7 @@ export function TemplateCustomizerDialog({
       if (titleSizeNum !== defaultTitleSizeNum) {
         cleanConfig.titleSize = `${titleSizeNum}px`;
       }
-      if (titleColor && titleColor !== "default") {
+      if (titleColor && titleColor !== "default" && titleColor.toLowerCase() !== defaultTitleColor.toLowerCase()) {
         cleanConfig.titleColor = titleColor;
       }
       if (subtitleFont && subtitleFont !== "default" && subtitleFont !== defaultSubFont) {
@@ -252,7 +277,7 @@ export function TemplateCustomizerDialog({
       if (subtitleSizeNum !== defaultSubSizeNum) {
         cleanConfig.subtitleSize = `${subtitleSizeNum}px`;
       }
-      if (subtitleColor && subtitleColor !== "default") {
+      if (subtitleColor && subtitleColor !== "default" && subtitleColor.toLowerCase() !== defaultSubColor.toLowerCase()) {
         cleanConfig.subtitleColor = subtitleColor;
       }
       if (subtitleMaxWordsNum && subtitleMaxWordsNum !== 4) {
@@ -376,27 +401,68 @@ export function TemplateCustomizerDialog({
           {/* TEMPLATE DEFAULT INFO BANNER */}
           <div className="flex items-center gap-2 p-2.5 rounded-lg bg-primary/5 border border-primary/20 text-xs">
             <Info className="h-4 w-4 text-primary shrink-0" />
-            <div className="text-muted-foreground text-[11px] leading-tight">
+            <div className="text-muted-foreground text-[11px] leading-tight flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <strong className="text-foreground">{templateDefault.name}</strong> defaults:{" "}
-              <span className="font-mono text-primary font-medium">{defaultTitleFont} ({defaultTitleSizeNum}px)</span> for Title,{" "}
-              <span className="font-mono text-primary font-medium">{defaultSubFont} ({defaultSubSizeNum}px)</span> for Subtitles,{" "}
+              <span className="font-mono text-primary font-medium inline-flex items-center gap-1">
+                <span
+                  className="inline-block h-2 w-2 rounded-full border border-border shadow-2xs"
+                  style={{ backgroundColor: defaultTitleColor }}
+                />
+                {defaultTitleFont} ({defaultTitleSizeNum}px)
+              </span>{" "}
+              for Title,{" "}
+              <span className="font-mono text-primary font-medium inline-flex items-center gap-1">
+                <span
+                  className="inline-block h-2 w-2 rounded-full border border-border shadow-2xs"
+                  style={{ backgroundColor: defaultSubColor }}
+                />
+                {defaultSubFont} ({defaultSubSizeNum}px)
+              </span>{" "}
+              for Subtitles,{" "}
               <span className="font-mono text-primary font-medium">4 words / line</span> wrap default.
             </div>
           </div>
 
           {/* LIVE PREVIEW BOX */}
-          <div className="relative rounded-xl border border-primary/30 bg-gradient-to-b from-zinc-950 to-black p-6 overflow-hidden shadow-inner text-center space-y-4">
-            <div className="flex items-center justify-between text-[11px] font-mono text-muted-foreground border-b border-border/40 pb-2">
-              <span className="flex items-center gap-1 text-primary">
+          <div
+            className={`relative rounded-xl border p-6 overflow-hidden shadow-inner text-center space-y-4 transition-colors duration-300 ${
+              isDarkContent
+                ? "bg-gradient-to-b from-stone-100 via-stone-50 to-amber-50/70 border-stone-300/80 text-stone-900"
+                : "bg-gradient-to-b from-zinc-950 to-black border-primary/30 text-white"
+            }`}
+          >
+            <div
+              className={`flex items-center justify-between text-[11px] font-mono border-b pb-2 ${
+                isDarkContent ? "border-stone-200 text-stone-500" : "border-border/40 text-muted-foreground"
+              }`}
+            >
+              <span className={`flex items-center gap-1 font-semibold ${isDarkContent ? "text-stone-700" : "text-primary"}`}>
                 <Eye className="h-3 w-3" /> Live Typography Preview
               </span>
               <span className="flex items-center gap-1.5">
+                {isDarkContent && (
+                  <Badge variant="outline" className="text-[10px] py-0 px-1.5 border-stone-300 text-stone-600 bg-white/70">
+                    Light Canvas (Dark Text)
+                  </Badge>
+                )}
                 {isCustomized ? (
-                  <Badge variant="secondary" className="text-[10px] py-0 px-1.5 bg-amber-500/10 text-amber-400 border-amber-500/20">
+                  <Badge
+                    variant="secondary"
+                    className={`text-[10px] py-0 px-1.5 ${
+                      isDarkContent
+                        ? "bg-amber-500/20 text-amber-800 border-amber-500/30 font-medium"
+                        : "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                    }`}
+                  >
                     Customized ({subtitleMaxWordsNum}w wrap)
                   </Badge>
                 ) : (
-                  <Badge variant="outline" className="text-[10px] py-0 px-1.5 text-muted-foreground">
+                  <Badge
+                    variant="outline"
+                    className={`text-[10px] py-0 px-1.5 ${
+                      isDarkContent ? "text-stone-600 border-stone-300 bg-stone-100" : "text-muted-foreground"
+                    }`}
+                  >
                     Using Defaults
                   </Badge>
                 )}
@@ -405,14 +471,19 @@ export function TemplateCustomizerDialog({
 
             {/* Simulated Title */}
             <div className="py-2">
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1">
-                Content Name ({effectiveTitleFont} &bull; {titleSizeNum}px{titleColor !== "default" ? ` \u2022 ${titleColor}` : ""})
+              <p
+                className={`text-[10px] uppercase tracking-wider font-mono mb-1 ${
+                  isDarkContent ? "text-stone-500" : "text-muted-foreground"
+                }`}
+              >
+                Content Name ({effectiveTitleFont} &bull; {titleSizeNum}px &bull;{" "}
+                {titleColor !== "default" ? titleColor : `Default: ${defaultTitleColor}`})
               </p>
               <h2
                 style={{
                   fontFamily: getFontFamilyCss(effectiveTitleFont),
                   fontSize: titleSizeNum < 12 ? "12px" : `${titleSizeNum}px`,
-                  color: titleColor !== "default" ? titleColor : undefined,
+                  color: effectiveTitleColor,
                   lineHeight: 1.2,
                   fontWeight: templateDefault.titleWeight || "700",
                   ...(titleSizeNum < 12
@@ -423,22 +494,33 @@ export function TemplateCustomizerDialog({
                       }
                     : {}),
                 }}
-                className="transition-all font-bold tracking-tight text-white drop-shadow-md break-words"
+                className={`transition-all font-bold tracking-tight break-words ${
+                  isDarkContent ? "drop-shadow-xs" : "drop-shadow-md"
+                }`}
               >
                 {contentName || "Your Content Title"}
               </h2>
             </div>
 
             {/* Simulated Subtitle */}
-            <div className="py-2 border-t border-border/30">
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1">
-                Subtitle ({effectiveSubFont} &bull; {subtitleSizeNum}px &bull; {subtitleMaxWordsNum} words/line{subtitleColor !== "default" ? ` \u2022 ${subtitleColor}` : ""})
+            <div
+              className={`py-2 border-t ${
+                isDarkContent ? "border-stone-200" : "border-border/30"
+              }`}
+            >
+              <p
+                className={`text-[10px] uppercase tracking-wider font-mono mb-1 ${
+                  isDarkContent ? "text-stone-500" : "text-muted-foreground"
+                }`}
+              >
+                Subtitle ({effectiveSubFont} &bull; {subtitleSizeNum}px &bull; {subtitleMaxWordsNum} words/line &bull;{" "}
+                {subtitleColor !== "default" ? subtitleColor : `Default: ${defaultSubColor}`})
               </p>
               <p
                 style={{
                   fontFamily: getFontFamilyCss(effectiveSubFont),
                   fontSize: subtitleSizeNum < 12 ? "12px" : `${subtitleSizeNum}px`,
-                  color: subtitleColor !== "default" ? subtitleColor : undefined,
+                  color: effectiveSubColor,
                   lineHeight: 1.35,
                   fontWeight: templateDefault.subtitleWeight || "400",
                   whiteSpace: "pre-wrap",
@@ -450,14 +532,20 @@ export function TemplateCustomizerDialog({
                       }
                     : {}),
                 }}
-                className="transition-all text-zinc-200 drop-shadow italic break-words max-w-lg mx-auto"
+                className={`transition-all italic break-words max-w-lg mx-auto ${
+                  isDarkContent ? "drop-shadow-xs" : "drop-shadow"
+                }`}
               >
                 &ldquo;{formatPreviewSubtitle(sampleSubtitle, subtitleMaxWordsNum)}&rdquo;
               </p>
             </div>
 
-            <div className="text-[10px] text-muted-foreground italic">
-              * Live preview updates word wrapping ({subtitleMaxWordsNum} words/line) and font styling in real time.
+            <div
+              className={`text-[10px] italic ${
+                isDarkContent ? "text-stone-500" : "text-muted-foreground"
+              }`}
+            >
+              * Live preview updates font colors, word wrapping ({subtitleMaxWordsNum} words/line), and styling in real time.
             </div>
           </div>
 
@@ -575,13 +663,19 @@ export function TemplateCustomizerDialog({
                   {titleColor !== "default" ? (
                     <>
                       <span
-                        className="inline-block h-3.5 w-3.5 rounded-full border border-border shadow-sm"
+                        className="inline-block h-3.5 w-3.5 rounded-full border border-border shadow-xs"
                         style={{ backgroundColor: titleColor }}
                       />
                       <span className="font-bold text-foreground">{titleColor.toUpperCase()}</span>
                     </>
                   ) : (
-                    <span className="text-muted-foreground">Template Default</span>
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
+                      <span
+                        className="inline-block h-3 w-3 rounded-full border border-border shadow-2xs"
+                        style={{ backgroundColor: defaultTitleColor }}
+                      />
+                      <span>Default ({defaultTitleColor.toUpperCase()})</span>
+                    </span>
                   )}
                 </div>
               </div>
@@ -591,12 +685,16 @@ export function TemplateCustomizerDialog({
                 <button
                   type="button"
                   onClick={() => setTitleColor("default")}
-                  className={`h-7 px-2.5 rounded-md text-[11px] font-medium border transition-all ${
+                  className={`h-7 px-2.5 rounded-md text-[11px] font-medium border transition-all flex items-center gap-1.5 ${
                     titleColor === "default"
                       ? "border-primary bg-primary/20 text-primary font-bold"
                       : "border-border/60 hover:bg-muted text-muted-foreground"
                   }`}
                 >
+                  <span
+                    className="h-2.5 w-2.5 rounded-full border border-border/80"
+                    style={{ backgroundColor: defaultTitleColor }}
+                  />
                   Default
                 </button>
 
@@ -619,18 +717,18 @@ export function TemplateCustomizerDialog({
                   <label className="relative cursor-pointer flex items-center justify-center h-7 w-7 rounded-md border border-border overflow-hidden hover:border-primary transition-all bg-card">
                     <input
                       type="color"
-                      value={titleColor !== "default" ? titleColor : "#ffffff"}
+                      value={titleColor !== "default" ? titleColor : defaultTitleColor}
                       onChange={(e) => setTitleColor(e.target.value)}
                       className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                     />
                     <span
-                      className="h-4 w-4 rounded-full border border-white/20 shadow-sm"
-                      style={{ backgroundColor: titleColor !== "default" ? titleColor : "#ffffff" }}
+                      className="h-4 w-4 rounded-full border border-white/20 shadow-xs"
+                      style={{ backgroundColor: effectiveTitleColor }}
                     />
                   </label>
                   <Input
                     type="text"
-                    placeholder="#HEX"
+                    placeholder={defaultTitleColor.toUpperCase()}
                     value={titleColor !== "default" ? titleColor : ""}
                     onChange={(e) => {
                       const v = e.target.value.trim();
@@ -813,13 +911,19 @@ export function TemplateCustomizerDialog({
                   {subtitleColor !== "default" ? (
                     <>
                       <span
-                        className="inline-block h-3.5 w-3.5 rounded-full border border-border shadow-sm"
+                        className="inline-block h-3.5 w-3.5 rounded-full border border-border shadow-xs"
                         style={{ backgroundColor: subtitleColor }}
                       />
                       <span className="font-bold text-foreground">{subtitleColor.toUpperCase()}</span>
                     </>
                   ) : (
-                    <span className="text-muted-foreground">Template Default</span>
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
+                      <span
+                        className="inline-block h-3 w-3 rounded-full border border-border shadow-2xs"
+                        style={{ backgroundColor: defaultSubColor }}
+                      />
+                      <span>Default ({defaultSubColor.toUpperCase()})</span>
+                    </span>
                   )}
                 </div>
               </div>
@@ -829,12 +933,16 @@ export function TemplateCustomizerDialog({
                 <button
                   type="button"
                   onClick={() => setSubtitleColor("default")}
-                  className={`h-7 px-2.5 rounded-md text-[11px] font-medium border transition-all ${
+                  className={`h-7 px-2.5 rounded-md text-[11px] font-medium border transition-all flex items-center gap-1.5 ${
                     subtitleColor === "default"
                       ? "border-primary bg-primary/20 text-primary font-bold"
                       : "border-border/60 hover:bg-muted text-muted-foreground"
                   }`}
                 >
+                  <span
+                    className="h-2.5 w-2.5 rounded-full border border-border/80"
+                    style={{ backgroundColor: defaultSubColor }}
+                  />
                   Default
                 </button>
 
@@ -857,18 +965,18 @@ export function TemplateCustomizerDialog({
                   <label className="relative cursor-pointer flex items-center justify-center h-7 w-7 rounded-md border border-border overflow-hidden hover:border-primary transition-all bg-card">
                     <input
                       type="color"
-                      value={subtitleColor !== "default" ? subtitleColor : "#ffffff"}
+                      value={subtitleColor !== "default" ? subtitleColor : defaultSubColor}
                       onChange={(e) => setSubtitleColor(e.target.value)}
                       className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                     />
                     <span
-                      className="h-4 w-4 rounded-full border border-white/20 shadow-sm"
-                      style={{ backgroundColor: subtitleColor !== "default" ? subtitleColor : "#ffffff" }}
+                      className="h-4 w-4 rounded-full border border-white/20 shadow-xs"
+                      style={{ backgroundColor: effectiveSubColor }}
                     />
                   </label>
                   <Input
                     type="text"
-                    placeholder="#HEX"
+                    placeholder={defaultSubColor.toUpperCase()}
                     value={subtitleColor !== "default" ? subtitleColor : ""}
                     onChange={(e) => {
                       const v = e.target.value.trim();

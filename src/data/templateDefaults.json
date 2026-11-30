@@ -8,7 +8,9 @@
     "subtitleFont": "Playfair Display",
     "subtitleSize": "20px",
     "subtitleWeight": "200",
-    "description": "Headline style with serif subtitles and dark backdrop"
+    "description": "Headline style with serif subtitles and dark backdrop",
+    "titleColor": "#e5e7eb",
+    "subtitleColor": "#f3f4f6"
   },
   "template2": {
     "id": "template2",
@@ -19,7 +21,9 @@
     "subtitleFont": "Playfair Display",
     "subtitleSize": "18px",
     "subtitleWeight": "300",
-    "description": "Framed media layout with classic serif typography"
+    "description": "Framed media layout with classic serif typography",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#ffffff"
   },
   "template3": {
     "id": "template3",
@@ -30,7 +34,9 @@
     "subtitleFont": "Playfair Display",
     "subtitleSize": "18px",
     "subtitleWeight": "300",
-    "description": "Elegant serif with bottom overlay"
+    "description": "Elegant serif with bottom overlay",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#ffffff"
   },
   "template4": {
     "id": "template4",
@@ -41,7 +47,9 @@
     "subtitleFont": "PT Sans",
     "subtitleSize": "18px",
     "subtitleWeight": "400",
-    "description": "Warm peach gradient with clean sans-serif typography"
+    "description": "Warm peach gradient with clean sans-serif typography",
+    "titleColor": "#000000",
+    "subtitleColor": "#1f2937"
   },
   "template5": {
     "id": "template5",
@@ -52,7 +60,9 @@
     "subtitleFont": "PT Sans",
     "subtitleSize": "18px",
     "subtitleWeight": "400",
-    "description": "Minimalist thin aesthetic on dark background"
+    "description": "Minimalist thin aesthetic on dark background",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#ffffff"
   },
   "template6": {
     "id": "template6",
@@ -63,7 +73,9 @@
     "subtitleFont": "PT Sans",
     "subtitleSize": "18px",
     "subtitleWeight": "400",
-    "description": "Thin lime neon styling"
+    "description": "Thin lime neon styling",
+    "titleColor": "#a3e635",
+    "subtitleColor": "#ffffff"
   },
   "template7": {
     "id": "template7",
@@ -74,7 +86,9 @@
     "subtitleFont": "PT Sans",
     "subtitleSize": "18px",
     "subtitleWeight": "400",
-    "description": "Thin slate modern layout"
+    "description": "Thin slate modern layout",
+    "titleColor": "#1e293b",
+    "subtitleColor": "#334155"
   },
   "template8": {
     "id": "template8",
@@ -85,7 +99,9 @@
     "subtitleFont": "PT Sans",
     "subtitleSize": "18px",
     "subtitleWeight": "400",
-    "description": "Clean dark card aesthetic"
+    "description": "Clean dark card aesthetic",
+    "titleColor": "#000000",
+    "subtitleColor": "#1f2937"
   },
   "template9": {
     "id": "template9",
@@ -96,7 +112,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "16px",
     "subtitleWeight": "400",
-    "description": "Bold modern block text layout"
+    "description": "Bold modern block text layout",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template10": {
     "id": "template10",
@@ -107,7 +125,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "16px",
     "subtitleWeight": "400",
-    "description": "Modern bold header with structured subtitles"
+    "description": "Modern bold header with structured subtitles",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template11": {
     "id": "template11",
@@ -118,7 +138,9 @@
     "subtitleFont": "Share Tech Mono",
     "subtitleSize": "16px",
     "subtitleWeight": "400",
-    "description": "Clean title with retro monospace subtitles"
+    "description": "Clean title with retro monospace subtitles",
+    "titleColor": "#4a3a2a",
+    "subtitleColor": "#4a3a2a"
   },
   "template12": {
     "id": "template12",
@@ -129,7 +151,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "14px",
     "subtitleWeight": "400",
-    "description": "Compact clean editorial layout"
+    "description": "Compact clean editorial layout",
+    "titleColor": "#1f2937",
+    "subtitleColor": "#4b5563"
   },
   "template13": {
     "id": "template13",
@@ -140,7 +164,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "20px",
     "subtitleWeight": "300",
-    "description": "Large bold heading with elegant italic subtitle"
+    "description": "Large bold heading with elegant italic subtitle",
+    "titleColor": "#1f2937",
+    "subtitleColor": "#4b5563"
   },
   "template14": {
     "id": "template14",
@@ -151,7 +177,9 @@
     "subtitleFont": "Caveat",
     "subtitleSize": "24px",
     "subtitleWeight": "400",
-    "description": "Warm handwritten script typography"
+    "description": "Warm handwritten script typography",
+    "titleColor": "#374151",
+    "subtitleColor": "#6b7280"
   },
   "template15": {
     "id": "template15",
@@ -162,7 +190,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "20px",
     "subtitleWeight": "400",
-    "description": "Romantic heart layout with modern clean typography"
+    "description": "Romantic heart layout with modern clean typography",
+    "titleColor": "#9f1239",
+    "subtitleColor": "#be123c"
   },
   "template16": {
     "id": "template16",
@@ -173,7 +203,9 @@
     "subtitleFont": "Great Vibes",
     "subtitleSize": "30px",
     "subtitleWeight": "400",
-    "description": "Romantic photo frame with flourished script calligraphy"
+    "description": "Romantic photo frame with flourished script calligraphy",
+    "titleColor": "#9f1239",
+    "subtitleColor": "#e11d48"
   },
   "template17": {
     "id": "template17",
@@ -184,7 +216,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "14px",
     "subtitleWeight": "400",
-    "description": "Clean compact modern layout"
+    "description": "Clean compact modern layout",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template18": {
     "id": "template18",
@@ -195,7 +229,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "14px",
     "subtitleWeight": "400",
-    "description": "Dark text high contrast card"
+    "description": "Dark text high contrast card",
+    "titleColor": "#111827",
+    "subtitleColor": "#374151"
   },
   "template19": {
     "id": "template19",
@@ -206,7 +242,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "16px",
     "subtitleWeight": "400",
-    "description": "Crisp prominent title"
+    "description": "Crisp prominent title",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#ffffff"
   },
   "template20": {
     "id": "template20",
@@ -217,7 +255,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "14px",
     "subtitleWeight": "400",
-    "description": "Modern clean neon glowing player typography"
+    "description": "Modern clean neon glowing player typography",
+    "titleColor": "#22d3ee",
+    "subtitleColor": "#d1d5db"
   },
   "template21": {
     "id": "template21",
@@ -228,7 +268,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "16px",
     "subtitleWeight": "400",
-    "description": "Crisp editorial dark text"
+    "description": "Crisp editorial dark text",
+    "titleColor": "#111827",
+    "subtitleColor": "#374151"
   },
   "template22": {
     "id": "template22",
@@ -239,7 +281,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "16px",
     "subtitleWeight": "400",
-    "description": "Contemporary minimalist sans"
+    "description": "Contemporary minimalist sans",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#ffffff"
   },
   "template23": {
     "id": "template23",
@@ -250,7 +294,9 @@
     "subtitleFont": "Orbitron",
     "subtitleSize": "16px",
     "subtitleWeight": "400",
-    "description": "Futuristic cyan glow typography"
+    "description": "Futuristic cyan glow typography",
+    "titleColor": "#67e8f9",
+    "subtitleColor": "#22d3ee"
   },
   "template24": {
     "id": "template24",
@@ -261,7 +307,9 @@
     "subtitleFont": "Exo 2",
     "subtitleSize": "16px",
     "subtitleWeight": "400",
-    "description": "Sci-fi wide tracking text"
+    "description": "Sci-fi wide tracking text",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template25": {
     "id": "template25",
@@ -272,7 +320,9 @@
     "subtitleFont": "Share Tech Mono",
     "subtitleSize": "16px",
     "subtitleWeight": "400",
-    "description": "Digital glitch monospace typography"
+    "description": "Digital glitch monospace typography",
+    "titleColor": "#00ffff",
+    "subtitleColor": "#ff00ff"
   },
   "template26": {
     "id": "template26",
@@ -283,7 +333,9 @@
     "subtitleFont": "Crimson Text",
     "subtitleSize": "24px",
     "subtitleWeight": "400",
-    "description": "Classic book aesthetic with italic subtitles"
+    "description": "Classic book aesthetic with italic subtitles",
+    "titleColor": "#374151",
+    "subtitleColor": "#4b5563"
   },
   "template27": {
     "id": "template27",
@@ -294,7 +346,9 @@
     "subtitleFont": "Dancing Script",
     "subtitleSize": "30px",
     "subtitleWeight": "400",
-    "description": "Warm parchment letter with lively cursive handwriting"
+    "description": "Warm parchment letter with lively cursive handwriting",
+    "titleColor": "#374151",
+    "subtitleColor": "#4b5563"
   },
   "template28": {
     "id": "template28",
@@ -305,7 +359,9 @@
     "subtitleFont": "PT Sans",
     "subtitleSize": "30px",
     "subtitleWeight": "300",
-    "description": "Minimalist rainy mood with clean balanced typography"
+    "description": "Minimalist rainy mood with clean balanced typography",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#f1f5f9"
   },
   "template29": {
     "id": "template29",
@@ -316,7 +372,9 @@
     "subtitleFont": "Montserrat",
     "subtitleSize": "36px",
     "subtitleWeight": "800",
-    "description": "Modern Montserrat title with bold impactful subtitles"
+    "description": "Modern Montserrat title with bold impactful subtitles",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#ffffff"
   },
   "template30": {
     "id": "template30",
@@ -327,7 +385,9 @@
     "subtitleFont": "Bebas Neue",
     "subtitleSize": "36px",
     "subtitleWeight": "400",
-    "description": "Tall all-caps display typography"
+    "description": "Tall all-caps display typography",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#ffffff"
   },
   "template31": {
     "id": "template31",
@@ -338,7 +398,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "24px",
     "subtitleWeight": "700",
-    "description": "Social reel aesthetic with badge-styled subtitles"
+    "description": "Social reel aesthetic with badge-styled subtitles",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template32": {
     "id": "template32",
@@ -349,7 +411,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "18px",
     "subtitleWeight": "700",
-    "description": "Compact micro title with bold subtitles"
+    "description": "Compact micro title with bold subtitles",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template33": {
     "id": "template33",
@@ -360,7 +424,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "20px",
     "subtitleWeight": "500",
-    "description": "Clean stream overlay layout"
+    "description": "Clean stream overlay layout",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template34": {
     "id": "template34",
@@ -371,7 +437,9 @@
     "subtitleFont": "Special Elite",
     "subtitleSize": "18px",
     "subtitleWeight": "400",
-    "description": "Authentic vintage typewriter typography"
+    "description": "Authentic vintage typewriter typography",
+    "titleColor": "#374151",
+    "subtitleColor": "#4b5563"
   },
   "template35": {
     "id": "template35",
@@ -382,7 +450,9 @@
     "subtitleFont": "Anton",
     "subtitleSize": "60px",
     "subtitleWeight": "400",
-    "description": "High-impact huge display typography"
+    "description": "High-impact huge display typography",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#f59e0b"
   },
   "template36": {
     "id": "template36",
@@ -393,7 +463,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "20px",
     "subtitleWeight": "500",
-    "description": "Modern compact media presentation"
+    "description": "Modern compact media presentation",
+    "titleColor": "#111827",
+    "subtitleColor": "#374151"
   },
   "template37": {
     "id": "template37",
@@ -404,7 +476,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "20px",
     "subtitleWeight": "500",
-    "description": "White title with soft pink subtitles"
+    "description": "White title with soft pink subtitles",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template38": {
     "id": "template38",
@@ -415,7 +489,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "20px",
     "subtitleWeight": "500",
-    "description": "Contemporary minimalist frame"
+    "description": "Contemporary minimalist frame",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template39": {
     "id": "template39",
@@ -426,7 +502,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "30px",
     "subtitleWeight": "700",
-    "description": "Bold large subtitles for video storytelling"
+    "description": "Bold large subtitles for video storytelling",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template40": {
     "id": "template40",
@@ -437,7 +515,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "30px",
     "subtitleWeight": "700",
-    "description": "High visibility video subtitles"
+    "description": "High visibility video subtitles",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template41": {
     "id": "template41",
@@ -448,7 +528,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "18px",
     "subtitleWeight": "400",
-    "description": "Clean photo card typography"
+    "description": "Clean photo card typography",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template42": {
     "id": "template42",
@@ -459,7 +541,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "20px",
     "subtitleWeight": "400",
-    "description": "Prominent drop-shadow title"
+    "description": "Prominent drop-shadow title",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template43": {
     "id": "template43",
@@ -470,7 +554,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "24px",
     "subtitleWeight": "600",
-    "description": "Bold semibold caption presentation"
+    "description": "Bold semibold caption presentation",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template44": {
     "id": "template44",
@@ -481,7 +567,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "24px",
     "subtitleWeight": "600",
-    "description": "Cinematic letterbox subtitle experience"
+    "description": "Cinematic letterbox subtitle experience",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template45": {
     "id": "template45",
@@ -492,7 +580,9 @@
     "subtitleFont": "Inter",
     "subtitleSize": "16px",
     "subtitleWeight": "500",
-    "description": "Card player with balanced typography"
+    "description": "Card player with balanced typography",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#e5e7eb"
   },
   "template46": {
     "id": "template46",
@@ -503,7 +593,9 @@
     "subtitleFont": "PT Sans",
     "subtitleSize": "18px",
     "subtitleWeight": "400",
-    "description": "Heart particle animations with warm sans typography"
+    "description": "Heart particle animations with warm sans typography",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#d4d4d8"
   },
   "template47": {
     "id": "template47",
@@ -514,7 +606,9 @@
     "subtitleFont": "PT Sans",
     "subtitleSize": "18px",
     "subtitleWeight": "400",
-    "description": "Interactive love particles with Poppins title"
+    "description": "Interactive love particles with Poppins title",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#d4d4d8"
   },
   "template48": {
     "id": "template48",
@@ -525,7 +619,9 @@
     "subtitleFont": "Share Tech Mono",
     "subtitleSize": "18px",
     "subtitleWeight": "400",
-    "description": "Cyberpunk terminal monospace with neon glow"
+    "description": "Cyberpunk terminal monospace with neon glow",
+    "titleColor": "#67e8f9",
+    "subtitleColor": "#00ffff"
   },
   "template49": {
     "id": "template49",
@@ -536,7 +632,9 @@
     "subtitleFont": "Crimson Text",
     "subtitleSize": "18px",
     "subtitleWeight": "400",
-    "description": "Romantic script header with bookish poetry subtitles"
+    "description": "Romantic script header with bookish poetry subtitles",
+    "titleColor": "#9f1239",
+    "subtitleColor": "#4b5563"
   },
   "template50": {
     "id": "template50",
@@ -547,6 +645,8 @@
     "subtitleFont": "Exo 2",
     "subtitleSize": "18px",
     "subtitleWeight": "400",
-    "description": "Modern space launch aesthetic with clean Exo 2 typography"
+    "description": "Modern space launch aesthetic with clean Exo 2 typography",
+    "titleColor": "#ffffff",
+    "subtitleColor": "#ffffff"
   }
 }

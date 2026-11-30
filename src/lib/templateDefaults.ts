@@ -9,9 +9,11 @@ export interface TemplateDefaultProperties {
   titleFont: string;
   titleSize: string;
   titleWeight: string;
+  titleColor?: string;
   subtitleFont: string;
   subtitleSize: string;
   subtitleWeight: string;
+  subtitleColor?: string;
   description?: string;
   updatedAt?: number;
 }
@@ -35,9 +37,11 @@ export function getTemplateDefault(templateId?: string | null): TemplateDefaultP
       titleFont: "Poppins",
       titleSize: "24px",
       titleWeight: "700",
+      titleColor: "#ffffff",
       subtitleFont: "Inter",
       subtitleSize: "18px",
       subtitleWeight: "400",
+      subtitleColor: "#e4e4e7",
     };
   }
 
@@ -54,9 +58,11 @@ export function getTemplateDefault(templateId?: string | null): TemplateDefaultP
     titleFont: "Poppins",
     titleSize: "24px",
     titleWeight: "700",
+    titleColor: "#ffffff",
     subtitleFont: "Inter",
     subtitleSize: "18px",
     subtitleWeight: "400",
+    subtitleColor: "#e4e4e7",
   };
 }
 
