@@ -227,11 +227,14 @@ export function CreateForm({
 
       dataToSave.storageProvider = storageProvider;
       if (fontConfig) {
-        const cleanFontConfig: Record<string, string> = {};
+        const cleanFontConfig: Record<string, any> = {};
         if (fontConfig.titleFont && fontConfig.titleFont !== "default") cleanFontConfig.titleFont = fontConfig.titleFont;
         if (fontConfig.titleSize) cleanFontConfig.titleSize = fontConfig.titleSize;
         if (fontConfig.subtitleFont && fontConfig.subtitleFont !== "default") cleanFontConfig.subtitleFont = fontConfig.subtitleFont;
         if (fontConfig.subtitleSize) cleanFontConfig.subtitleSize = fontConfig.subtitleSize;
+        if (typeof fontConfig.subtitleMaxWords === "number" && fontConfig.subtitleMaxWords > 0) {
+          cleanFontConfig.subtitleMaxWords = fontConfig.subtitleMaxWords;
+        }
 
         if (Object.keys(cleanFontConfig).length > 0) {
           dataToSave.fontConfig = cleanFontConfig;
@@ -239,6 +242,7 @@ export function CreateForm({
           if (cleanFontConfig.titleSize) dataToSave.titleSize = cleanFontConfig.titleSize;
           if (cleanFontConfig.subtitleFont) dataToSave.subtitleFont = cleanFontConfig.subtitleFont;
           if (cleanFontConfig.subtitleSize) dataToSave.subtitleSize = cleanFontConfig.subtitleSize;
+          if (typeof cleanFontConfig.subtitleMaxWords === "number") dataToSave.subtitleMaxWords = cleanFontConfig.subtitleMaxWords;
         }
       }
       dataToSave.createdAt = now;

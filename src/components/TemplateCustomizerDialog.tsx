@@ -43,6 +43,7 @@ import {
   Sliders,
   X,
   Info,
+  WrapText,
 } from "lucide-react";
 
 export interface TemplateFontConfig {
@@ -50,6 +51,7 @@ export interface TemplateFontConfig {
   titleSize?: string;
   subtitleFont?: string;
   subtitleSize?: string;
+  subtitleMaxWords?: number;
 }
 
 interface TemplateCustomizerDialogProps {
@@ -61,10 +63,24 @@ interface TemplateCustomizerDialogProps {
   disabled?: boolean;
 }
 
+const formatPreviewSubtitle = (text: string, maxWords: number = 4): string => {
+  if (!text) return "";
+  const words = text.split(/\s+/).filter(Boolean);
+  if (maxWords <= 0) return words.join(" ");
+  let formatted = "";
+  for (let i = 0; i < words.length; i++) {
+    formatted += words[i] + " ";
+    if ((i + 1) % maxWords === 0 && i < words.length - 1) {
+      formatted += "\n";
+    }
+  }
+  return formatted.trim();
+};
+
 export function TemplateCustomizerDialog({
   templateValue,
   contentName = "SayWith Content Name",
-  sampleSubtitle = "Say it with style, make it unforgettable.",
+  sampleSubtitle = "Say it with style, make it unforgettable and cherished forever.",
   fontConfig,
   onSave,
   disabled = false,
@@ -87,6 +103,7 @@ export function TemplateCustomizerDialog({
   const [titleSizeNum, setTitleSizeNum] = useState<number>(defaultTitleSizeNum);
   const [subtitleFont, setSubtitleFont] = useState<string>("default");
   const [subtitleSizeNum, setSubtitleSizeNum] = useState<number>(defaultSubSizeNum);
+  const [subtitleMaxWordsNum, setSubtitleMaxWordsNum] = useState<number>(4);
 
   // Sync draft from external prop when dialog opens or template changes
   useEffect(() => {
@@ -99,11 +116,17 @@ export function TemplateCustomizerDialog({
         setSubtitleFont(fontConfig.subtitleFont || "default");
         const sSize = parseInt(fontConfig.subtitleSize || `${defaultSubSizeNum}`, 10);
         setSubtitleSizeNum(!isNaN(sSize) ? sSize : defaultSubSizeNum);
+
+        const words = typeof fontConfig.subtitleMaxWords === "number" && fontConfig.subtitleMaxWords > 0
+          ? fontConfig.subtitleMaxWords
+          : 4;
+        setSubtitleMaxWordsNum(words);
       } else {
         setTitleFont("default");
         setTitleSizeNum(defaultTitleSizeNum);
         setSubtitleFont("default");
         setSubtitleSizeNum(defaultSubSizeNum);
+        setSubtitleMaxWordsNum(4);
       }
     }
   }, [open, fontConfig, defaultTitleSizeNum, defaultSubSizeNum]);
@@ -138,12 +161,14 @@ export function TemplateCustomizerDialog({
     const isSizeChanged =
       titleSizeNum !== defaultTitleSizeNum ||
       subtitleSizeNum !== defaultSubSizeNum;
-    return Boolean(isFontChanged || isSizeChanged);
+    const isWordsChanged = subtitleMaxWordsNum !== 4;
+    return Boolean(isFontChanged || isSizeChanged || isWordsChanged);
   }, [
     titleFont,
     subtitleFont,
     titleSizeNum,
     subtitleSizeNum,
+    subtitleMaxWordsNum,
     defaultTitleFont,
     defaultSubFont,
     defaultTitleSizeNum,
@@ -155,7 +180,8 @@ export function TemplateCustomizerDialog({
       ((fontConfig.titleFont && fontConfig.titleFont !== "default") ||
         (fontConfig.subtitleFont && fontConfig.subtitleFont !== "default") ||
         fontConfig.titleSize ||
-        fontConfig.subtitleSize)
+        fontConfig.subtitleSize ||
+        (typeof fontConfig.subtitleMaxWords === "number" && fontConfig.subtitleMaxWords !== 4))
   );
 
   const handleApply = () => {
@@ -163,8 +189,9 @@ export function TemplateCustomizerDialog({
     const isDefaultTitleSize = titleSizeNum === defaultTitleSizeNum;
     const isDefaultSubFont = subtitleFont === "default" || subtitleFont === defaultSubFont;
     const isDefaultSubSize = subtitleSizeNum === defaultSubSizeNum;
+    const isDefaultMaxWords = subtitleMaxWordsNum === 4;
 
-    if (isDefaultTitleFont && isDefaultTitleSize && isDefaultSubFont && isDefaultSubSize) {
+    if (isDefaultTitleFont && isDefaultTitleSize && isDefaultSubFont && isDefaultSubSize && isDefaultMaxWords) {
       onSave(null);
     } else {
       const cleanConfig: TemplateFontConfig = {};
@@ -179,6 +206,9 @@ export function TemplateCustomizerDialog({
       }
       if (subtitleSizeNum !== defaultSubSizeNum) {
         cleanConfig.subtitleSize = `${subtitleSizeNum}px`;
+      }
+      if (subtitleMaxWordsNum && subtitleMaxWordsNum !== 4) {
+        cleanConfig.subtitleMaxWords = subtitleMaxWordsNum;
       }
 
       if (Object.keys(cleanConfig).length > 0) {
@@ -195,6 +225,7 @@ export function TemplateCustomizerDialog({
     setTitleSizeNum(defaultTitleSizeNum);
     setSubtitleFont("default");
     setSubtitleSizeNum(defaultSubSizeNum);
+    setSubtitleMaxWordsNum(4);
     onSave(null);
     setOpen(false);
   };
@@ -241,6 +272,14 @@ export function TemplateCustomizerDialog({
             <span className="font-mono text-foreground font-semibold">
               {fontConfig?.subtitleFont || defaultSubFont} ({fontConfig?.subtitleSize || `${defaultSubSizeNum}px`})
             </span>
+            {typeof fontConfig?.subtitleMaxWords === "number" && (
+              <>
+                <span>&bull;</span>
+                <span className="font-mono text-primary font-semibold">
+                  {fontConfig.subtitleMaxWords}w/line
+                </span>
+              </>
+            )}
             <button
               type="button"
               onClick={() => onSave(null)}
@@ -265,7 +304,7 @@ export function TemplateCustomizerDialog({
             </Badge>
           </div>
           <DialogDescription className="text-xs">
-            Edit fonts and sizes for Content Name and Subtitles. Each template has accurate defaults pre-configured from SayWith.
+            Edit fonts, sizes (min 5px), and subtitle word wrapping. Each template has accurate defaults pre-configured from SayWith.
           </DialogDescription>
         </DialogHeader>
 
@@ -276,7 +315,8 @@ export function TemplateCustomizerDialog({
             <div className="text-muted-foreground text-[11px] leading-tight">
               <strong className="text-foreground">{templateDefault.name}</strong> defaults:{" "}
               <span className="font-mono text-primary font-medium">{defaultTitleFont} ({defaultTitleSizeNum}px)</span> for Title,{" "}
-              <span className="font-mono text-primary font-medium">{defaultSubFont} ({defaultSubSizeNum}px)</span> for Subtitles.
+              <span className="font-mono text-primary font-medium">{defaultSubFont} ({defaultSubSizeNum}px)</span> for Subtitles,{" "}
+              <span className="font-mono text-primary font-medium">4 words / line</span> wrap default.
             </div>
           </div>
 
@@ -289,7 +329,7 @@ export function TemplateCustomizerDialog({
               <span className="flex items-center gap-1.5">
                 {isCustomized ? (
                   <Badge variant="secondary" className="text-[10px] py-0 px-1.5 bg-amber-500/10 text-amber-400 border-amber-500/20">
-                    Customized
+                    Customized ({subtitleMaxWordsNum}w wrap)
                   </Badge>
                 ) : (
                   <Badge variant="outline" className="text-[10px] py-0 px-1.5 text-muted-foreground">
@@ -320,23 +360,24 @@ export function TemplateCustomizerDialog({
             {/* Simulated Subtitle */}
             <div className="py-2 border-t border-border/30">
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1">
-                Subtitle ({effectiveSubFont} &bull; {subtitleSizeNum}px)
+                Subtitle ({effectiveSubFont} &bull; {subtitleSizeNum}px &bull; {subtitleMaxWordsNum} words/line)
               </p>
               <p
                 style={{
                   fontFamily: `'${effectiveSubFont}', sans-serif`,
                   fontSize: `${subtitleSizeNum}px`,
-                  lineHeight: 1.3,
+                  lineHeight: 1.35,
                   fontWeight: templateDefault.subtitleWeight || "400",
+                  whiteSpace: "pre-wrap",
                 }}
                 className="transition-all text-zinc-200 drop-shadow italic break-words max-w-lg mx-auto"
               >
-                &ldquo;{sampleSubtitle}&rdquo;
+                &ldquo;{formatPreviewSubtitle(sampleSubtitle, subtitleMaxWordsNum)}&rdquo;
               </p>
             </div>
 
             <div className="text-[10px] text-muted-foreground italic">
-              * Live preview reflects exact typography applied to playback.
+              * Live preview updates word wrapping ({subtitleMaxWordsNum} words/line) and font styling in real time.
             </div>
           </div>
 
@@ -380,29 +421,29 @@ export function TemplateCustomizerDialog({
                 </Select>
               </div>
 
-              {/* Font Size Slider & Number */}
+              {/* Font Size Slider & Number - Minimum 5px */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <Label className="text-muted-foreground">Size (px)</Label>
+                  <Label className="text-muted-foreground">Size (min 5px)</Label>
                   <span className="font-mono font-bold text-foreground text-xs">{titleSizeNum}px</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <Slider
                     value={[titleSizeNum]}
-                    min={14}
-                    max={64}
+                    min={5}
+                    max={72}
                     step={1}
                     onValueChange={(val) => setTitleSizeNum(val[0])}
                     className="flex-grow"
                   />
                   <Input
                     type="number"
-                    min={14}
-                    max={64}
+                    min={5}
+                    max={100}
                     value={titleSizeNum}
                     onChange={(e) => {
                       const v = parseInt(e.target.value, 10);
-                      if (!isNaN(v) && v >= 10 && v <= 100) setTitleSizeNum(v);
+                      if (!isNaN(v) && v >= 5 && v <= 120) setTitleSizeNum(v);
                     }}
                     className="w-16 h-8 text-xs font-mono text-center p-1"
                   />
@@ -449,7 +490,7 @@ export function TemplateCustomizerDialog({
             <div className="flex items-center justify-between">
               <Label className="text-sm font-semibold flex items-center gap-2">
                 <Sliders className="h-4 w-4 text-primary" />
-                Subtitle Font & Size
+                Subtitle Font, Size & Line Wrapping
               </Label>
               <span className="text-xs font-mono text-muted-foreground">
                 Default: {defaultSubFont} ({defaultSubSizeNum}px)
@@ -484,29 +525,29 @@ export function TemplateCustomizerDialog({
                 </Select>
               </div>
 
-              {/* Subtitle Size Slider & Number */}
+              {/* Subtitle Size Slider & Number - Minimum 5px */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <Label className="text-muted-foreground">Size (px)</Label>
+                  <Label className="text-muted-foreground">Size (min 5px)</Label>
                   <span className="font-mono font-bold text-foreground text-xs">{subtitleSizeNum}px</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <Slider
                     value={[subtitleSizeNum]}
-                    min={12}
-                    max={40}
+                    min={5}
+                    max={60}
                     step={1}
                     onValueChange={(val) => setSubtitleSizeNum(val[0])}
                     className="flex-grow"
                   />
                   <Input
                     type="number"
-                    min={12}
-                    max={40}
+                    min={5}
+                    max={100}
                     value={subtitleSizeNum}
                     onChange={(e) => {
                       const v = parseInt(e.target.value, 10);
-                      if (!isNaN(v) && v >= 10 && v <= 60) setSubtitleSizeNum(v);
+                      if (!isNaN(v) && v >= 5 && v <= 100) setSubtitleSizeNum(v);
                     }}
                     className="w-16 h-8 text-xs font-mono text-center p-1"
                   />
@@ -514,9 +555,9 @@ export function TemplateCustomizerDialog({
               </div>
             </div>
 
-            {/* Quick Subtitle Presets */}
+            {/* Quick Subtitle Size Presets */}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[11px] text-muted-foreground mr-1">Presets:</span>
+              <span className="text-[11px] text-muted-foreground mr-1">Size Presets:</span>
               <button
                 type="button"
                 onClick={() => setSubtitleSizeNum(defaultSubSizeNum)}
@@ -545,6 +586,62 @@ export function TemplateCustomizerDialog({
                   </button>
                 );
               })}
+            </div>
+
+            {/* Subtitle Max Words before Wrap */}
+            <div className="space-y-2 pt-3 border-t border-border/50">
+              <div className="flex items-center justify-between text-xs">
+                <Label className="text-xs font-semibold flex items-center gap-1.5">
+                  <WrapText className="h-3.5 w-3.5 text-primary" />
+                  Max Words per Line before Wrap
+                </Label>
+                <span className="font-mono font-bold text-foreground text-xs">
+                  {subtitleMaxWordsNum} {subtitleMaxWordsNum === 1 ? "word" : "words"} / line {subtitleMaxWordsNum === 4 ? "(Default)" : ""}
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Controls the maximum number of words before subtitles wrap onto a new line during playback.
+              </p>
+              <div className="flex items-center gap-3">
+                <Slider
+                  value={[subtitleMaxWordsNum]}
+                  min={1}
+                  max={15}
+                  step={1}
+                  onValueChange={(val) => setSubtitleMaxWordsNum(val[0])}
+                  className="flex-grow"
+                />
+                <Input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={subtitleMaxWordsNum}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value, 10);
+                    if (!isNaN(v) && v >= 1 && v <= 50) setSubtitleMaxWordsNum(v);
+                  }}
+                  className="w-16 h-8 text-xs font-mono text-center p-1"
+                />
+              </div>
+
+              {/* Quick Word Presets */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-[11px] text-muted-foreground mr-1">Word Presets:</span>
+                {[2, 3, 4, 6, 8, 10].map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => setSubtitleMaxWordsNum(num)}
+                    className={`text-[11px] px-2 py-0.5 rounded border transition-all ${
+                      subtitleMaxWordsNum === num
+                        ? "border-primary bg-primary/20 text-primary font-bold"
+                        : "border-border/60 hover:bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {num} words {num === 4 ? "(Default)" : ""}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>

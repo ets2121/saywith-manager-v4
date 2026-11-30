@@ -56,6 +56,7 @@ interface DbData extends EditFormValues {
   titleSize?: string | null;
   subtitleFont?: string | null;
   subtitleSize?: string | null;
+  subtitleMaxWords?: number | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -181,13 +182,19 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
         if (loadedData.fontConfig.titleSize) cleanLoaded.titleSize = loadedData.fontConfig.titleSize;
         if (loadedData.fontConfig.subtitleFont) cleanLoaded.subtitleFont = loadedData.fontConfig.subtitleFont;
         if (loadedData.fontConfig.subtitleSize) cleanLoaded.subtitleSize = loadedData.fontConfig.subtitleSize;
+        if (typeof loadedData.fontConfig.subtitleMaxWords === "number" && loadedData.fontConfig.subtitleMaxWords > 0) {
+          cleanLoaded.subtitleMaxWords = loadedData.fontConfig.subtitleMaxWords;
+        }
         setFontConfig(Object.keys(cleanLoaded).length > 0 ? cleanLoaded : null);
-      } else if (loadedData.titleFont || loadedData.subtitleFont || loadedData.titleSize || loadedData.subtitleSize) {
+      } else if (loadedData.titleFont || loadedData.subtitleFont || loadedData.titleSize || loadedData.subtitleSize || loadedData.subtitleMaxWords) {
         const cleanLoaded: TemplateFontConfig = {};
         if (loadedData.titleFont) cleanLoaded.titleFont = loadedData.titleFont;
         if (loadedData.titleSize) cleanLoaded.titleSize = loadedData.titleSize;
         if (loadedData.subtitleFont) cleanLoaded.subtitleFont = loadedData.subtitleFont;
         if (loadedData.subtitleSize) cleanLoaded.subtitleSize = loadedData.subtitleSize;
+        if (typeof loadedData.subtitleMaxWords === "number" && loadedData.subtitleMaxWords > 0) {
+          cleanLoaded.subtitleMaxWords = loadedData.subtitleMaxWords;
+        }
         setFontConfig(Object.keys(cleanLoaded).length > 0 ? cleanLoaded : null);
       } else {
         setFontConfig(null);
@@ -372,23 +379,27 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
       const currentConfigStr = JSON.stringify(fontConfig || null);
       const loadedConfigStr = JSON.stringify(
         loadedData.fontConfig ||
-        (loadedData.titleFont || loadedData.subtitleFont || loadedData.titleSize || loadedData.subtitleSize
+        (loadedData.titleFont || loadedData.subtitleFont || loadedData.titleSize || loadedData.subtitleSize || loadedData.subtitleMaxWords
           ? {
               ...(loadedData.titleFont ? { titleFont: loadedData.titleFont } : {}),
               ...(loadedData.titleSize ? { titleSize: loadedData.titleSize } : {}),
               ...(loadedData.subtitleFont ? { subtitleFont: loadedData.subtitleFont } : {}),
               ...(loadedData.subtitleSize ? { subtitleSize: loadedData.subtitleSize } : {}),
+              ...(typeof loadedData.subtitleMaxWords === "number" ? { subtitleMaxWords: loadedData.subtitleMaxWords } : {}),
             }
           : null)
       );
 
       if (currentConfigStr !== loadedConfigStr) {
         if (fontConfig) {
-          const cleanToSave: Record<string, string> = {};
+          const cleanToSave: Record<string, any> = {};
           if (fontConfig.titleFont && fontConfig.titleFont !== "default") cleanToSave.titleFont = fontConfig.titleFont;
           if (fontConfig.titleSize) cleanToSave.titleSize = fontConfig.titleSize;
           if (fontConfig.subtitleFont && fontConfig.subtitleFont !== "default") cleanToSave.subtitleFont = fontConfig.subtitleFont;
           if (fontConfig.subtitleSize) cleanToSave.subtitleSize = fontConfig.subtitleSize;
+          if (typeof fontConfig.subtitleMaxWords === "number" && fontConfig.subtitleMaxWords > 0) {
+            cleanToSave.subtitleMaxWords = fontConfig.subtitleMaxWords;
+          }
 
           if (Object.keys(cleanToSave).length > 0) {
             updates.fontConfig = cleanToSave;
@@ -396,12 +407,14 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
             updates.titleSize = cleanToSave.titleSize || null;
             updates.subtitleFont = cleanToSave.subtitleFont || null;
             updates.subtitleSize = cleanToSave.subtitleSize || null;
+            updates.subtitleMaxWords = typeof cleanToSave.subtitleMaxWords === "number" ? cleanToSave.subtitleMaxWords : null;
           } else {
             updates.fontConfig = null;
             updates.titleFont = null;
             updates.titleSize = null;
             updates.subtitleFont = null;
             updates.subtitleSize = null;
+            updates.subtitleMaxWords = null;
           }
         } else {
           updates.fontConfig = null;
@@ -409,6 +422,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
           updates.titleSize = null;
           updates.subtitleFont = null;
           updates.subtitleSize = null;
+          updates.subtitleMaxWords = null;
         }
       }
 
