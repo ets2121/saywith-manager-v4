@@ -42,8 +42,31 @@ import {
   Pilcrow,
   CheckCircle2,
   RefreshCw,
-  ListOrdered,
 } from "lucide-react";
+
+function ListOrderedIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M10 12h11" />
+      <path d="M10 18h11" />
+      <path d="M10 6h11" />
+      <path d="M4 10h2" />
+      <path d="M4 6h1v4" />
+      <path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />
+    </svg>
+  );
+}
 
 export interface SrtStudioProps {
   originalSrt?: string;
@@ -452,7 +475,7 @@ export function SrtStudio({
               <span>Live Preview</span>
             </TabsTrigger>
             <TabsTrigger value="visual" className="gap-1.5 text-xs">
-              <ListOrdered className="h-3.5 w-3.5" />
+              <ListOrderedIcon className="h-3.5 w-3.5" />
               <span>Cue Editor ({cues.length})</span>
             </TabsTrigger>
             <TabsTrigger value="raw" className="gap-1.5 text-xs">
