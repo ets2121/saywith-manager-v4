@@ -112,13 +112,13 @@
   "template11": {
     "id": "template11",
     "name": "Template 11",
-    "titleFont": "Share Tech Mono",
+    "titleFont": "Inter",
     "titleSize": "20px",
     "titleWeight": "700",
     "subtitleFont": "Share Tech Mono",
     "subtitleSize": "16px",
     "subtitleWeight": "400",
-    "description": "Vintage warm typewriter aesthetic"
+    "description": "Clean title with retro monospace subtitles"
   },
   "template12": {
     "id": "template12",
@@ -145,24 +145,24 @@
   "template14": {
     "id": "template14",
     "name": "Template 14",
-    "titleFont": "Playfair Display",
+    "titleFont": "Caveat",
     "titleSize": "30px",
     "titleWeight": "400",
     "subtitleFont": "Caveat",
     "subtitleSize": "24px",
     "subtitleWeight": "400",
-    "description": "Handwritten subtitle with editorial serif title"
+    "description": "Warm handwritten script typography"
   },
   "template15": {
     "id": "template15",
     "name": "Template 15",
-    "titleFont": "Playfair Display",
+    "titleFont": "Inter",
     "titleSize": "30px",
     "titleWeight": "700",
-    "subtitleFont": "Playfair Display",
+    "subtitleFont": "Inter",
     "subtitleSize": "20px",
     "subtitleWeight": "400",
-    "description": "Romantic rose serif typography"
+    "description": "Romantic heart layout with modern clean typography"
   },
   "template16": {
     "id": "template16",
@@ -170,10 +170,10 @@
     "titleFont": "Great Vibes",
     "titleSize": "48px",
     "titleWeight": "400",
-    "subtitleFont": "Crimson Text",
-    "subtitleSize": "20px",
+    "subtitleFont": "Great Vibes",
+    "subtitleSize": "30px",
     "subtitleWeight": "400",
-    "description": "Flourished script title with bookish serif subtitles"
+    "description": "Romantic photo frame with flourished script calligraphy"
   },
   "template17": {
     "id": "template17",
@@ -211,13 +211,13 @@
   "template20": {
     "id": "template20",
     "name": "Template 20",
-    "titleFont": "Orbitron",
+    "titleFont": "Inter",
     "titleSize": "24px",
     "titleWeight": "700",
-    "subtitleFont": "Orbitron",
+    "subtitleFont": "Inter",
     "subtitleSize": "14px",
     "subtitleWeight": "400",
-    "description": "Cyber neon glowing typography"
+    "description": "Modern clean neon glowing player typography"
   },
   "template21": {
     "id": "template21",
@@ -288,35 +288,35 @@
   "template27": {
     "id": "template27",
     "name": "Template 27",
-    "titleFont": "Crimson Text",
+    "titleFont": "Dancing Script",
     "titleSize": "48px",
     "titleWeight": "700",
-    "subtitleFont": "Crimson Text",
+    "subtitleFont": "Dancing Script",
     "subtitleSize": "30px",
     "subtitleWeight": "400",
-    "description": "Warm parchment letter style"
+    "description": "Warm parchment letter with lively cursive handwriting"
   },
   "template28": {
     "id": "template28",
     "name": "Template 28",
-    "titleFont": "Playfair Display",
+    "titleFont": "PT Sans",
     "titleSize": "24px",
     "titleWeight": "600",
-    "subtitleFont": "Playfair Display",
+    "subtitleFont": "PT Sans",
     "subtitleSize": "30px",
     "subtitleWeight": "300",
-    "description": "Elegant serif with prominent subtitle display"
+    "description": "Minimalist rainy mood with clean balanced typography"
   },
   "template29": {
     "id": "template29",
     "name": "Template 29",
-    "titleFont": "Poppins",
+    "titleFont": "Montserrat",
     "titleSize": "18px",
     "titleWeight": "600",
-    "subtitleFont": "Inter",
+    "subtitleFont": "Montserrat",
     "subtitleSize": "36px",
     "subtitleWeight": "800",
-    "description": "Uppercase title with bold impactful subtitles"
+    "description": "Modern Montserrat title with bold impactful subtitles"
   },
   "template30": {
     "id": "template30",
@@ -550,4 +550,3 @@
     "description": "Modern space launch aesthetic with clean Exo 2 typography"
   }
 }
-
