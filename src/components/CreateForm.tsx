@@ -24,6 +24,7 @@ import { SrtStudio } from "./SrtStudio";
 import { TemplateCustomizerDialog, type TemplateFontConfig } from "./TemplateCustomizerDialog";
 import { cleanWatermarks } from "@/lib/srt-utils";
 import { isVideoFile, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
+import { useGeneratedBaseUrl } from "@/lib/baseUrlSettings";
 import { Progress } from "@/components/ui/progress";
 import templates from '@/lib/templates.json';
 import type { StorageProvider } from "@/app/page";
@@ -171,7 +172,7 @@ export function CreateForm({
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
   const [newId, setNewId] = useState("");
   const { toast } = useToast();
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000/';
+  const { baseUrl } = useGeneratedBaseUrl();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),

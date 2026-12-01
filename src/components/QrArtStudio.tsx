@@ -22,6 +22,7 @@ import { Slider } from '@/components/ui/slider';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { ref as dbRef, get } from 'firebase/database';
 import { db } from '@/lib/firebase';
+import { useGeneratedBaseUrl, DEFAULT_GENERATED_BASE_URL } from '@/lib/baseUrlSettings';
 
 const QR_IMG_SIZE = 512;
 const PNG_EXPORT_SIZE = 1024;
@@ -313,8 +314,11 @@ const DesignPreview = ({ design, backgroundImage }: { design: Design; background
 };
 
 export default function QrArtStudio({ qrId, id }: { qrId?: string; id?: string }) {
+  const { baseUrl, buildUrl } = useGeneratedBaseUrl();
   const [activeId, setActiveId] = useState(id || '');
-  const [content, setContent] = useState(qrId || 'http://localhost:3000/');
+  const [content, setContent] = useState(
+    qrId || (id ? buildUrl(id) : baseUrl || DEFAULT_GENERATED_BASE_URL)
+  );
   const [qrText, setqrText] = useState('');
   const [designs, setDesigns] = useState<Design[]>([]);
   const [svgTemplates, setSvgTemplates] = useState<string[]>([]);
@@ -336,8 +340,27 @@ export default function QrArtStudio({ qrId, id }: { qrId?: string; id?: string }
   useEffect(() => {
     if (qrId) {
       setContent(qrId);
+    } else if (id) {
+      setContent(buildUrl(id));
     }
-  }, [qrId]);
+  }, [qrId, id, buildUrl]);
+
+  useEffect(() => {
+    if (!qrId && !id) {
+      setContent((prev) => {
+        // Keep base URL synced when user hasn't typed custom path beyond base URL
+        if (
+          !prev ||
+          prev === 'http://localhost:3000/' ||
+          prev === DEFAULT_GENERATED_BASE_URL ||
+          prev.endsWith('/')
+        ) {
+          return baseUrl;
+        }
+        return prev;
+      });
+    }
+  }, [baseUrl, qrId, id]);
 
   useEffect(() => {
     if (id) {
@@ -1160,7 +1183,7 @@ export default function QrArtStudio({ qrId, id }: { qrId?: string; id?: string }
                     id="content-input"
                     value={content}
                     onChange={(e) => setContent(e.target.value)}
-                    placeholder="e.g., http://localhost:3000/..."
+                    placeholder={`e.g., ${baseUrl}abc123xyz`}
                   />
                 </div>
                 <div className="space-y-2">

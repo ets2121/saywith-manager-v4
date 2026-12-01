@@ -7,10 +7,12 @@ import { EditForm } from "@/components/EditForm";
 import QrArtStudio from "@/components/QrArtStudio";
 import { ToolsResourcesTab } from "@/components/ToolsResourcesTab";
 import { ConnectionTestDialog } from "@/components/ConnectionTestDialog";
+import { GeneratedUrlSettingsDialog } from "@/components/GeneratedUrlSettingsDialog";
+import { useGeneratedBaseUrl } from "@/lib/baseUrlSettings";
 import { SayWithLogo } from "@/components/SayWithLogo";
 import { LockScreen } from "@/components/LockScreen";
 import { AutoUpdateBanner } from "@/components/AutoUpdateBanner";
-import { FilePlus2, Edit, QrCode, Wrench, Settings, Server, Database, Cloud, HardDrive, Sparkles } from "lucide-react";
+import { FilePlus2, Edit, QrCode, Wrench, Settings, Server, Database, Cloud, HardDrive, Sparkles, Link2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,6 +34,8 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState("create");
   const [selectedQrId, setSelectedQrId] = useState("");
   const [selectedQrUrl, setSelectedQrUrl] = useState("");
+  const [urlSettingsOpen, setUrlSettingsOpen] = useState(false);
+  const { baseUrl, buildUrl } = useGeneratedBaseUrl();
 
   useEffect(() => {
     setMounted(true);
@@ -66,8 +70,7 @@ export default function Home() {
   };
 
   const handleOpenQrForId = (id: string) => {
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000/";
-    const fullUrl = `${baseUrl}${id}`;
+    const fullUrl = buildUrl(id);
     setSelectedQrId(id);
     setSelectedQrUrl(fullUrl);
     setActiveTab("qr");
@@ -142,6 +145,21 @@ export default function Home() {
                       <span>Local Disk Storage</span>
                     </DropdownMenuRadioItem>
                   </DropdownMenuRadioGroup>
+
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>Generated Link Base URL</DropdownMenuLabel>
+                  <DropdownMenuItem
+                    onClick={() => setUrlSettingsOpen(true)}
+                    className="flex flex-col items-start gap-0.5 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2 font-medium">
+                      <Link2 className="h-4 w-4 text-primary" />
+                      Change Base URL...
+                    </span>
+                    <span className="text-[11px] font-mono text-muted-foreground truncate max-w-[195px] pl-6">
+                      {baseUrl}
+                    </span>
+                  </DropdownMenuItem>
 
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -236,6 +254,11 @@ export default function Home() {
       <footer className="w-full text-center p-4 text-sm text-muted-foreground border-t border-border mt-8">
         &copy; {new Date().getFullYear()} SayWith System &bull; Local Standalone Server
       </footer>
+
+      <GeneratedUrlSettingsDialog
+        open={urlSettingsOpen}
+        onOpenChange={setUrlSettingsOpen}
+      />
     </div>
   );
 }

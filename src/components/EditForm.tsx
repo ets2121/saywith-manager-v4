@@ -29,6 +29,7 @@ import { TemplateCustomizerDialog, type TemplateFontConfig } from "./TemplateCus
 import { cleanWatermarks } from "@/lib/srt-utils";
 import { deleteStorageFile, deleteStorageEntry } from "@/lib/storageCleanup";
 import { isVideoFile, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
+import { useGeneratedBaseUrl } from "@/lib/baseUrlSettings";
 
 const formSchema = z.object({
   name: z.string().optional(),
@@ -198,6 +199,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
   const [itemToDelete, setItemToDelete] = useState<string | null>(null);
 
   const { toast } = useToast();
+  const { buildUrl } = useGeneratedBaseUrl();
 
   const form = useForm<EditFormValues>({
     resolver: zodResolver(formSchema),
@@ -749,9 +751,31 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
             <div className="flex items-center justify-between">
               <div>
                 <CardTitle className="text-xl">Edit: {loadedData.name || id}</CardTitle>
-                <CardDescription>
-                  Unique ID: <code className="text-foreground font-mono">{id}</code> &bull; Storage:{" "}
-                  <strong>{loadedData.storageProvider || "firebase"}</strong>
+                <CardDescription className="space-y-1">
+                  <div>
+                    Unique ID: <code className="text-foreground font-mono">{id}</code> &bull; Storage:{" "}
+                    <strong>{loadedData.storageProvider || "firebase"}</strong>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <span>Public URL:</span>
+                    <code className="font-mono text-primary break-all">{buildUrl(id)}</code>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-5 w-5 text-muted-foreground hover:text-foreground"
+                      title="Copy generated link"
+                      aria-label="Copy generated public link"
+                      onClick={() => {
+                        if (typeof navigator !== "undefined" && navigator.clipboard) {
+                          navigator.clipboard.writeText(buildUrl(id));
+                          toast({ title: "Copied!", description: "Public link copied to clipboard." });
+                        }
+                      }}
+                    >
+                      <Copy className="h-3 w-3" />
+                    </Button>
+                  </div>
                 </CardDescription>
               </div>
               {onOpenQr && (
