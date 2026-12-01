@@ -10,18 +10,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
   Scissors,
   Play,
   Pause,
-  RotateCcw,
   Check,
-  FastForward,
   Loader2,
   Video,
   Music,
@@ -30,6 +26,7 @@ import {
   Minimize2,
   HardDrive,
 } from "lucide-react";
+import { WaveformTrimmerBar } from "./WaveformTrimmerBar";
 import {
   prepareMediaForWeb,
   processMediaFile,
@@ -77,6 +74,7 @@ export function MediaTrimmerDialog({
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [startTime, setStartTime] = useState<number>(0);
   const [endTime, setEndTime] = useState<number>(0);
+  const [loopSelection, setLoopSelection] = useState<boolean>(false);
 
   // Compression controls
   const [compressEnabled, setCompressEnabled] = useState<boolean>(false);
@@ -88,7 +86,6 @@ export function MediaTrimmerDialog({
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const previewTimerRef = useRef<number | null>(null);
 
   const activeFile = workingFile || file;
   const isVideo = isVideoFile(activeFile);
@@ -162,24 +159,66 @@ export function MediaTrimmerDialog({
     };
   }, [workingFile]);
 
+  // Enforce strict bounded playback strictly inside [startTime, endTime] with smooth 60fps needle sync
+  useEffect(() => {
+    if (!isPlaying) return;
+    let rafId = 0;
+
+    const tick = () => {
+      const el = isVideo ? videoRef.current : audioRef.current;
+      if (el) {
+        const t = el.currentTime;
+        if (t < startTime) {
+          el.currentTime = startTime;
+          setCurrentTime(startTime);
+        } else if (t >= endTime) {
+          if (loopSelection) {
+            el.currentTime = startTime;
+            setCurrentTime(startTime);
+          } else {
+            el.pause();
+            el.currentTime = endTime;
+            setCurrentTime(endTime);
+            setIsPlaying(false);
+            return;
+          }
+        } else {
+          setCurrentTime(t);
+        }
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isPlaying, isVideo, startTime, endTime, loopSelection]);
+
   const handleLoadedMetadata = (e: React.SyntheticEvent<HTMLMediaElement>) => {
     const d = e.currentTarget.duration;
     if (d && !isNaN(d) && isFinite(d)) {
       setDuration(d);
       setStartTime(0);
       setEndTime(d);
+      setCurrentTime(0);
     }
   };
 
   const handleTimeUpdate = (e: React.SyntheticEvent<HTMLMediaElement>) => {
-    const t = e.currentTarget.currentTime;
-    setCurrentTime(t);
-
-    if (previewTimerRef.current !== null && t >= endTime) {
-      e.currentTarget.pause();
-      setIsPlaying(false);
-      previewTimerRef.current = null;
+    const el = e.currentTarget;
+    const t = el.currentTime;
+    if (isPlaying && t >= endTime) {
+      if (loopSelection) {
+        el.currentTime = startTime;
+        setCurrentTime(startTime);
+      } else {
+        el.pause();
+        el.currentTime = endTime;
+        setCurrentTime(endTime);
+        setIsPlaying(false);
+      }
+      return;
     }
+    setCurrentTime(Math.max(startTime, Math.min(endTime, t)));
   };
 
   const handlePlayPause = () => {
@@ -189,34 +228,47 @@ export function MediaTrimmerDialog({
     if (isPlaying) {
       el.pause();
       setIsPlaying(false);
-      if (previewTimerRef.current !== null) previewTimerRef.current = null;
     } else {
-      if (el.currentTime >= endTime || el.currentTime < startTime) {
+      if (el.currentTime >= endTime - 0.05 || el.currentTime < startTime) {
         el.currentTime = startTime;
+        setCurrentTime(startTime);
       }
       el.play().catch(console.error);
       setIsPlaying(true);
     }
   };
 
-  const handlePlayTrimmedSegment = () => {
+  const handleSeekInsideBounds = (targetTime: number) => {
+    const bounded = Math.max(startTime, Math.min(endTime, targetTime));
+    setCurrentTime(bounded);
     const el = isVideo ? videoRef.current : audioRef.current;
-    if (!el) return;
-
-    el.currentTime = startTime;
-    previewTimerRef.current = 1;
-    el.play().catch(console.error);
-    setIsPlaying(true);
+    if (el) el.currentTime = bounded;
   };
 
-  const handleSetStartToCurrent = () => {
-    const newStart = Math.min(currentTime, Math.max(0, endTime - 0.2));
-    setStartTime(parseFloat(newStart.toFixed(2)));
+  const handleStartLineChange = (newStart: number) => {
+    setStartTime(newStart);
+    const el = isVideo ? videoRef.current : audioRef.current;
+    if (currentTime < newStart) {
+      setCurrentTime(newStart);
+      if (el) el.currentTime = newStart;
+    }
   };
 
-  const handleSetEndToCurrent = () => {
-    const newEnd = Math.max(currentTime, Math.min(duration, startTime + 0.2));
-    setEndTime(parseFloat(newEnd.toFixed(2)));
+  const handleEndLineChange = (newEnd: number) => {
+    setEndTime(newEnd);
+    const el = isVideo ? videoRef.current : audioRef.current;
+    if (currentTime > newEnd) {
+      setCurrentTime(newEnd);
+      if (el) el.currentTime = newEnd;
+    }
+  };
+
+  const handleStepBackward = () => {
+    handleSeekInsideBounds(Math.max(startTime, currentTime - 2));
+  };
+
+  const handleStepForward = () => {
+    handleSeekInsideBounds(Math.min(endTime, currentTime + 2));
   };
 
   const handleReset = () => {
@@ -466,7 +518,7 @@ export function MediaTrimmerDialog({
                     size="icon"
                     variant="ghost"
                     onClick={handlePlayPause}
-                    aria-label={isPlaying ? "Pause media preview" : "Play media preview"}
+                    aria-label={isPlaying ? "Pause media preview" : "Play inside selected bounds"}
                     className="h-8 w-8 rounded-full bg-white/20 text-white hover:bg-white/30"
                   >
                     {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 ml-0.5" />}
@@ -476,23 +528,16 @@ export function MediaTrimmerDialog({
                   </span>
                 </div>
 
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={handlePlayTrimmedSegment}
-                  className="h-7 text-xs bg-primary/20 border-primary/40 text-primary-foreground hover:bg-primary/30 gap-1.5"
-                >
-                  <FastForward className="h-3 w-3" />
-                  Preview Cut ({formatTime(trimmedDuration)})
-                </Button>
+                <span className="text-[11px] font-mono text-white/80 bg-black/50 px-2 py-0.5 rounded border border-white/15">
+                  Playing Inside: {formatTime(startTime)} – {formatTime(endTime)}
+                </span>
               </div>
             </div>
 
             {/* DURATION SUMMARY BADGES */}
             <div className="grid grid-cols-3 gap-2 text-center text-xs">
               <div className="p-2 rounded-md bg-muted/30 border border-border">
-                <p className="text-[10px] text-muted-foreground uppercase font-mono">Start Point</p>
+                <p className="text-[10px] text-emerald-400 uppercase font-mono">Start Line</p>
                 <p className="font-mono font-bold text-foreground">{formatTime(startTime)}</p>
               </div>
               <div className="p-2 rounded-md bg-primary/10 border border-primary/30">
@@ -502,117 +547,30 @@ export function MediaTrimmerDialog({
                 <p className="font-mono font-bold text-primary">{formatTime(trimmedDuration)}</p>
               </div>
               <div className="p-2 rounded-md bg-muted/30 border border-border">
-                <p className="text-[10px] text-muted-foreground uppercase font-mono">End Point</p>
+                <p className="text-[10px] text-rose-400 uppercase font-mono">End Line</p>
                 <p className="font-mono font-bold text-foreground">{formatTime(endTime)}</p>
               </div>
             </div>
 
-            {/* TRIM CONTROLS BOX */}
-            <div className="p-4 rounded-lg border border-border bg-muted/20 space-y-4">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <Label htmlFor="trim-start-input" className="text-xs font-medium flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-green-500" /> Start Time (sec)
-                  </Label>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleSetStartToCurrent}
-                      className="h-6 text-[11px] px-1.5 text-muted-foreground hover:text-foreground"
-                    >
-                      Set to Playhead ({formatTime(currentTime)})
-                    </Button>
-                    <Input
-                      id="trim-start-input"
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max={Math.max(0, endTime - 0.1)}
-                      value={startTime}
-                      onChange={(e) => {
-                        const val = parseFloat(e.target.value);
-                        if (!isNaN(val) && val >= 0 && val < endTime) setStartTime(val);
-                      }}
-                      className="w-16 h-7 text-xs font-mono text-center p-1"
-                    />
-                  </div>
-                </div>
-                <Slider
-                  value={[startTime]}
-                  min={0}
-                  max={Math.max(0.1, duration)}
-                  step={0.1}
-                  onValueChange={(val) => {
-                    const s = val[0];
-                    if (s < endTime) {
-                      setStartTime(s);
-                      const el = isVideo ? videoRef.current : audioRef.current;
-                      if (el) el.currentTime = s;
-                    }
-                  }}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <Label htmlFor="trim-end-input" className="text-xs font-medium flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-red-500" /> End Time (sec)
-                  </Label>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleSetEndToCurrent}
-                      className="h-6 text-[11px] px-1.5 text-muted-foreground hover:text-foreground"
-                    >
-                      Set to Playhead ({formatTime(currentTime)})
-                    </Button>
-                    <Input
-                      id="trim-end-input"
-                      type="number"
-                      step="0.1"
-                      min={startTime + 0.1}
-                      max={duration || 1}
-                      value={endTime}
-                      onChange={(e) => {
-                        const val = parseFloat(e.target.value);
-                        if (!isNaN(val) && val > startTime && val <= duration) setEndTime(val);
-                      }}
-                      className="w-16 h-7 text-xs font-mono text-center p-1"
-                    />
-                  </div>
-                </div>
-                <Slider
-                  value={[endTime]}
-                  min={0}
-                  max={Math.max(0.1, duration)}
-                  step={0.1}
-                  onValueChange={(val) => {
-                    const e = val[0];
-                    if (e > startTime) {
-                      setEndTime(e);
-                      const el = isVideo ? videoRef.current : audioRef.current;
-                      if (el) el.currentTime = e;
-                    }
-                  }}
-                />
-              </div>
-
-              <div className="flex items-center justify-between pt-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleReset}
-                  className="h-7 text-xs text-muted-foreground hover:text-foreground gap-1 px-2"
-                >
-                  <RotateCcw className="h-3 w-3" /> Reset Full Length
-                </Button>
-              </div>
-            </div>
+            {/* INTERACTIVE MUSIC BAR VISUALIZER & 3-LINE TIMELINE */}
+            <WaveformTrimmerBar
+              file={workingFile || file}
+              duration={duration}
+              currentTime={currentTime}
+              startTime={startTime}
+              endTime={endTime}
+              isPlaying={isPlaying}
+              loopSelection={loopSelection}
+              onToggleLoop={() => setLoopSelection((prev) => !prev)}
+              onStartChange={handleStartLineChange}
+              onEndChange={handleEndLineChange}
+              onSeek={handleSeekInsideBounds}
+              onPlayPause={handlePlayPause}
+              onStepBackward={handleStepBackward}
+              onStepForward={handleStepForward}
+              onReset={handleReset}
+              formatTime={formatTime}
+            />
 
             {/* STORAGE COMPRESSION & SIZE ESTIMATOR PANEL */}
             <div className="p-4 rounded-lg border border-border bg-muted/20 space-y-3">
