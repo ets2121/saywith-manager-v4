@@ -6,6 +6,7 @@ import {
   execFileAsync,
   probeMediaFile,
   computeScaledDimensions,
+  resolveMediaBinary,
   type CompressionPreset,
 } from "@/lib/mediaServerUtils";
 
@@ -141,7 +142,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    await execFileAsync("ffmpeg", args, { timeout: 180000 });
+    await execFileAsync(resolveMediaBinary("ffmpeg"), args, { timeout: 180000 });
 
     if (!fs.existsSync(outputPath)) {
       throw new Error("FFmpeg failed to produce processed output.");

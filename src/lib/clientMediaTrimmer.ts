@@ -169,8 +169,14 @@ export async function prepareMediaForWeb(
   });
 
   if (!response.ok) {
-    const errJson = await response.json().catch(() => null);
-    throw new Error(errJson?.error || "Unable to inspect media format.");
+    const rawText = await response.text().catch(() => "");
+    let parsedErr: string | null = null;
+    try {
+      parsedErr = JSON.parse(rawText)?.error || null;
+    } catch {}
+    throw new Error(
+      parsedErr || `Server failed (${response.status}). Please restart the app server if running a dev build.`
+    );
   }
 
   const contentType = response.headers.get("content-type") || "";
@@ -346,11 +352,18 @@ export async function processMediaFile(
       return new File([blob], `${baseName}${suffix}${ext}`, { type: contentType });
     }
 
-    const errJson = await response.json().catch(() => null);
-    console.warn("Server FFmpeg processing returned non-ok:", errJson);
+    const rawText = await response.text().catch(() => "");
+    let errJson: any = null;
+    try {
+      errJson = JSON.parse(rawText);
+    } catch {}
+    console.warn("Server FFmpeg processing returned non-ok:", response.status, errJson || rawText);
     if (errJson?.error) {
       throw new Error(errJson.error);
     }
+    throw new Error(
+      `Media server error (HTTP ${response.status}). Please verify FFmpeg or restart the server.`
+    );
   } catch (apiErr: any) {
     console.warn("Server-side FFmpeg endpoint error:", apiErr);
     if (audio && options.trimEnabled && !options.compress) {
@@ -359,13 +372,6 @@ export async function processMediaFile(
     }
     throw apiErr;
   }
-
-  if (audio && options.trimEnabled && !options.compress) {
-    onProgress?.("Applying client-side audio slicing...");
-    return await trimAudioClientSide(file, options.startTime, options.endTime);
-  }
-
-  throw new Error("Failed to process media file. Please verify FFmpeg and file format.");
 }
 
 // Backwards-compatible alias

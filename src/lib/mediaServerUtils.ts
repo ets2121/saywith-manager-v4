@@ -2,8 +2,58 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import fs from "fs";
 import path from "path";
+import os from "os";
 
 export const execFileAsync = promisify(execFile);
+
+const resolvedBinaryCache: Record<string, string> = {};
+
+/**
+ * Resolves the full path to `ffmpeg` or `ffprobe` even in environments
+ * where WinGet/Chocolatey/custom PATH entries aren't inherited (e.g. Electron GUI).
+ */
+export function resolveMediaBinary(tool: "ffmpeg" | "ffprobe"): string {
+  if (resolvedBinaryCache[tool]) {
+    return resolvedBinaryCache[tool];
+  }
+
+  if (process.platform === "win32") {
+    const exe = `${tool}.exe`;
+    const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+    const candidates: string[] = [
+      path.join(localAppData, "Microsoft", "WinGet", "Links", exe),
+      path.join("C:\\ffmpeg\\bin", exe),
+      path.join("C:\\Program Files\\ffmpeg\\bin", exe),
+      path.join("C:\\ProgramData\\chocolatey\\bin", exe),
+    ];
+
+    // Also scan WinGet Packages Gyan.FFmpeg directory if symlink is missing
+    const wingetPkgDir = path.join(localAppData, "Microsoft", "WinGet", "Packages");
+    if (fs.existsSync(wingetPkgDir)) {
+      try {
+        for (const entry of fs.readdirSync(wingetPkgDir)) {
+          if (entry.toLowerCase().includes("ffmpeg")) {
+            const subDir = path.join(wingetPkgDir, entry);
+            for (const sub of fs.readdirSync(subDir)) {
+              candidates.push(path.join(subDir, sub, "bin", exe));
+              candidates.push(path.join(subDir, "bin", exe));
+            }
+          }
+        }
+      } catch {}
+    }
+
+    for (const c of candidates) {
+      if (fs.existsSync(c)) {
+        resolvedBinaryCache[tool] = c;
+        return c;
+      }
+    }
+  }
+
+  resolvedBinaryCache[tool] = tool;
+  return tool;
+}
 
 export type CompressionPreset = "high" | "balanced" | "compact";
 
@@ -33,7 +83,7 @@ export async function probeMediaFile(
   mimeType: string
 ): Promise<MediaInspectMetadata> {
   const { stdout } = await execFileAsync(
-    "ffprobe",
+    resolveMediaBinary("ffprobe"),
     ["-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", filePath],
     { timeout: 30000 }
   );

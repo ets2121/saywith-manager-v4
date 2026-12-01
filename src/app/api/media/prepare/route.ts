@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import os from "os";
-import { execFileAsync, probeMediaFile, computeScaledDimensions } from "@/lib/mediaServerUtils";
+import {
+  execFileAsync,
+  probeMediaFile,
+  computeScaledDimensions,
+  resolveMediaBinary,
+} from "@/lib/mediaServerUtils";
 
 export const runtime = "nodejs";
 
@@ -63,10 +68,10 @@ export async function POST(req: NextRequest) {
         "-movflags", "+faststart",
         outputPath
       );
-      await execFileAsync("ffmpeg", args, { timeout: 180000 });
+      await execFileAsync(resolveMediaBinary("ffmpeg"), args, { timeout: 180000 });
     } else {
       await execFileAsync(
-        "ffmpeg",
+        resolveMediaBinary("ffmpeg"),
         [
           "-y",
           "-i", inputPath,
