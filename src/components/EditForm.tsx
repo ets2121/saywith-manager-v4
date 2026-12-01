@@ -749,34 +749,32 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
         <Card className="border-border">
           <CardHeader>
             <div className="flex items-center justify-between">
-              <div>
+              <div className="space-y-1">
                 <CardTitle className="text-xl">Edit: {loadedData.name || id}</CardTitle>
-                <CardDescription className="space-y-1">
-                  <div>
-                    Unique ID: <code className="text-foreground font-mono">{id}</code> &bull; Storage:{" "}
-                    <strong>{loadedData.storageProvider || "firebase"}</strong>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <span>Public URL:</span>
-                    <code className="font-mono text-primary break-all">{buildUrl(id)}</code>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-5 w-5 text-muted-foreground hover:text-foreground"
-                      title="Copy generated link"
-                      aria-label="Copy generated public link"
-                      onClick={() => {
-                        if (typeof navigator !== "undefined" && navigator.clipboard) {
-                          navigator.clipboard.writeText(buildUrl(id));
-                          toast({ title: "Copied!", description: "Public link copied to clipboard." });
-                        }
-                      }}
-                    >
-                      <Copy className="h-3 w-3" />
-                    </Button>
-                  </div>
+                <CardDescription>
+                  Unique ID: <code className="text-foreground font-mono">{id}</code> &bull; Storage:{" "}
+                  <strong>{loadedData.storageProvider || "firebase"}</strong>
                 </CardDescription>
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span>Public URL:</span>
+                  <code className="font-mono text-primary break-all">{buildUrl(id)}</code>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-5 w-5 text-muted-foreground hover:text-foreground"
+                    title="Copy generated link"
+                    aria-label="Copy generated public link"
+                    onClick={() => {
+                      if (typeof navigator !== "undefined" && navigator.clipboard) {
+                        navigator.clipboard.writeText(buildUrl(id));
+                        toast({ title: "Copied!", description: "Public link copied to clipboard." });
+                      }
+                    }}
+                  >
+                    <Copy className="h-3 w-3" />
+                  </Button>
+                </div>
               </div>
               {onOpenQr && (
                 <Button variant="outline" size="sm" onClick={() => onOpenQr(id)} className="gap-2">
