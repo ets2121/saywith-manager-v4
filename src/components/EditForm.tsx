@@ -28,6 +28,7 @@ import { SrtStudio } from "./SrtStudio";
 import { TemplateCustomizerDialog, type TemplateFontConfig } from "./TemplateCustomizerDialog";
 import { cleanWatermarks } from "@/lib/srt-utils";
 import { deleteStorageFile, deleteStorageEntry } from "@/lib/storageCleanup";
+import { isVideoFile, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
 
 const formSchema = z.object({
   name: z.string().optional(),
@@ -55,8 +56,10 @@ interface DbData extends EditFormValues {
   fontConfig?: TemplateFontConfig | null;
   titleFont?: string | null;
   titleSize?: string | null;
+  titleColor?: string | null;
   subtitleFont?: string | null;
   subtitleSize?: string | null;
+  subtitleColor?: string | null;
   subtitleMaxWords?: number | null;
   createdAt?: string;
   updatedAt?: string;
@@ -123,7 +126,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
       setMediaFile(null);
       return;
     }
-    if (file.type.startsWith("video/")) {
+    if (isVideoFile(file)) {
       setPendingTrimFile(file);
       setTrimTarget("media");
       setTrimmerOpen(true);
@@ -137,7 +140,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
       setAudioFile(null);
       return;
     }
-    if (file.type.startsWith("audio/")) {
+    if (isAudioFile(file)) {
       setPendingTrimFile(file);
       setTrimTarget("audio");
       setTrimmerOpen(true);
@@ -149,10 +152,16 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
   const handleTrimSave = (trimmedFile: File) => {
     if (trimTarget === "media") {
       setMediaFile(trimmedFile);
-      toast({ title: "Video Trimmed", description: `Trimmed to ${(trimmedFile.size / 1024 / 1024).toFixed(2)} MB.` });
+      toast({
+        title: "Video Ready",
+        description: `${trimmedFile.name} (${formatBytes(trimmedFile.size)})`,
+      });
     } else {
       setAudioFile(trimmedFile);
-      toast({ title: "Audio Trimmed", description: `Trimmed to ${(trimmedFile.size / 1024 / 1024).toFixed(2)} MB.` });
+      toast({
+        title: "Audio Ready",
+        description: `${trimmedFile.name} (${formatBytes(trimmedFile.size)})`,
+      });
     }
     setPendingTrimFile(null);
   };
@@ -243,18 +252,22 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
         const cleanLoaded: TemplateFontConfig = {};
         if (loadedData.fontConfig.titleFont) cleanLoaded.titleFont = loadedData.fontConfig.titleFont;
         if (loadedData.fontConfig.titleSize) cleanLoaded.titleSize = loadedData.fontConfig.titleSize;
+        if (loadedData.fontConfig.titleColor) cleanLoaded.titleColor = loadedData.fontConfig.titleColor;
         if (loadedData.fontConfig.subtitleFont) cleanLoaded.subtitleFont = loadedData.fontConfig.subtitleFont;
         if (loadedData.fontConfig.subtitleSize) cleanLoaded.subtitleSize = loadedData.fontConfig.subtitleSize;
+        if (loadedData.fontConfig.subtitleColor) cleanLoaded.subtitleColor = loadedData.fontConfig.subtitleColor;
         if (typeof loadedData.fontConfig.subtitleMaxWords === "number" && loadedData.fontConfig.subtitleMaxWords > 0) {
           cleanLoaded.subtitleMaxWords = loadedData.fontConfig.subtitleMaxWords;
         }
         setFontConfig(Object.keys(cleanLoaded).length > 0 ? cleanLoaded : null);
-      } else if (loadedData.titleFont || loadedData.subtitleFont || loadedData.titleSize || loadedData.subtitleSize || loadedData.subtitleMaxWords) {
+      } else if (loadedData.titleFont || loadedData.subtitleFont || loadedData.titleSize || loadedData.subtitleSize || loadedData.titleColor || loadedData.subtitleColor || loadedData.subtitleMaxWords) {
         const cleanLoaded: TemplateFontConfig = {};
         if (loadedData.titleFont) cleanLoaded.titleFont = loadedData.titleFont;
         if (loadedData.titleSize) cleanLoaded.titleSize = loadedData.titleSize;
+        if (loadedData.titleColor) cleanLoaded.titleColor = loadedData.titleColor;
         if (loadedData.subtitleFont) cleanLoaded.subtitleFont = loadedData.subtitleFont;
         if (loadedData.subtitleSize) cleanLoaded.subtitleSize = loadedData.subtitleSize;
+        if (loadedData.subtitleColor) cleanLoaded.subtitleColor = loadedData.subtitleColor;
         if (typeof loadedData.subtitleMaxWords === "number" && loadedData.subtitleMaxWords > 0) {
           cleanLoaded.subtitleMaxWords = loadedData.subtitleMaxWords;
         }
@@ -442,12 +455,14 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
       const currentConfigStr = JSON.stringify(fontConfig || null);
       const loadedConfigStr = JSON.stringify(
         loadedData.fontConfig ||
-        (loadedData.titleFont || loadedData.subtitleFont || loadedData.titleSize || loadedData.subtitleSize || loadedData.subtitleMaxWords
+        (loadedData.titleFont || loadedData.subtitleFont || loadedData.titleSize || loadedData.subtitleSize || loadedData.titleColor || loadedData.subtitleColor || loadedData.subtitleMaxWords
           ? {
               ...(loadedData.titleFont ? { titleFont: loadedData.titleFont } : {}),
               ...(loadedData.titleSize ? { titleSize: loadedData.titleSize } : {}),
+              ...(loadedData.titleColor ? { titleColor: loadedData.titleColor } : {}),
               ...(loadedData.subtitleFont ? { subtitleFont: loadedData.subtitleFont } : {}),
               ...(loadedData.subtitleSize ? { subtitleSize: loadedData.subtitleSize } : {}),
+              ...(loadedData.subtitleColor ? { subtitleColor: loadedData.subtitleColor } : {}),
               ...(typeof loadedData.subtitleMaxWords === "number" ? { subtitleMaxWords: loadedData.subtitleMaxWords } : {}),
             }
           : null)
@@ -458,8 +473,10 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
           const cleanToSave: Record<string, any> = {};
           if (fontConfig.titleFont && fontConfig.titleFont !== "default") cleanToSave.titleFont = fontConfig.titleFont;
           if (fontConfig.titleSize) cleanToSave.titleSize = fontConfig.titleSize;
+          if (fontConfig.titleColor && fontConfig.titleColor !== "default") cleanToSave.titleColor = fontConfig.titleColor;
           if (fontConfig.subtitleFont && fontConfig.subtitleFont !== "default") cleanToSave.subtitleFont = fontConfig.subtitleFont;
           if (fontConfig.subtitleSize) cleanToSave.subtitleSize = fontConfig.subtitleSize;
+          if (fontConfig.subtitleColor && fontConfig.subtitleColor !== "default") cleanToSave.subtitleColor = fontConfig.subtitleColor;
           if (typeof fontConfig.subtitleMaxWords === "number" && fontConfig.subtitleMaxWords > 0) {
             cleanToSave.subtitleMaxWords = fontConfig.subtitleMaxWords;
           }
@@ -468,23 +485,29 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
             updates.fontConfig = cleanToSave;
             updates.titleFont = cleanToSave.titleFont || null;
             updates.titleSize = cleanToSave.titleSize || null;
+            updates.titleColor = cleanToSave.titleColor || null;
             updates.subtitleFont = cleanToSave.subtitleFont || null;
             updates.subtitleSize = cleanToSave.subtitleSize || null;
+            updates.subtitleColor = cleanToSave.subtitleColor || null;
             updates.subtitleMaxWords = typeof cleanToSave.subtitleMaxWords === "number" ? cleanToSave.subtitleMaxWords : null;
           } else {
             updates.fontConfig = null;
             updates.titleFont = null;
             updates.titleSize = null;
+            updates.titleColor = null;
             updates.subtitleFont = null;
             updates.subtitleSize = null;
+            updates.subtitleColor = null;
             updates.subtitleMaxWords = null;
           }
         } else {
           updates.fontConfig = null;
           updates.titleFont = null;
           updates.titleSize = null;
+          updates.titleColor = null;
           updates.subtitleFont = null;
           updates.subtitleSize = null;
+          updates.subtitleColor = null;
           updates.subtitleMaxWords = null;
         }
       }
@@ -567,7 +590,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
     return name.includes(term) || idStr.includes(term);
   });
 
-  const isVideo = (mediaFile?.type.startsWith("video/") || loadedData?.mediaUrl.match(/\.(mp4|webm|ogg|mov)/i));
+  const isVideo = isVideoFile(mediaFile) || Boolean(loadedData?.mediaUrl.match(/\.(mp4|webm|ogg|mov|mkv|avi)/i));
 
   return (
     <div className="space-y-6">
@@ -826,7 +849,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                       type="media"
                       srtContent={srtContent}
                       onClear={() => setMediaFile(null)}
-                      onTrim={mediaFile?.type.startsWith("video/") ? () => openTrimmerForExisting("media") : undefined}
+                      onTrim={isVideoFile(mediaFile) ? () => openTrimmerForExisting("media") : undefined}
                     />
                   </div>
 

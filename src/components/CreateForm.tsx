@@ -23,6 +23,7 @@ import { MediaTrimmerDialog } from "./MediaTrimmerDialog";
 import { SrtStudio } from "./SrtStudio";
 import { TemplateCustomizerDialog, type TemplateFontConfig } from "./TemplateCustomizerDialog";
 import { cleanWatermarks } from "@/lib/srt-utils";
+import { isVideoFile, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
 import { Progress } from "@/components/ui/progress";
 import templates from '@/lib/templates.json';
 import type { StorageProvider } from "@/app/page";
@@ -105,7 +106,7 @@ export function CreateForm({
       setMediaFile(null);
       return;
     }
-    if (file.type.startsWith("video/")) {
+    if (isVideoFile(file)) {
       setPendingTrimFile(file);
       setTrimTarget("media");
       setTrimmerOpen(true);
@@ -119,7 +120,7 @@ export function CreateForm({
       setAudioFile(null);
       return;
     }
-    if (file.type.startsWith("audio/")) {
+    if (isAudioFile(file)) {
       setPendingTrimFile(file);
       setTrimTarget("audio");
       setTrimmerOpen(true);
@@ -131,10 +132,16 @@ export function CreateForm({
   const handleTrimSave = (trimmedFile: File) => {
     if (trimTarget === "media") {
       setMediaFile(trimmedFile);
-      toast({ title: "Video Trimmed", description: `Trimmed to ${(trimmedFile.size / 1024 / 1024).toFixed(2)} MB.` });
+      toast({
+        title: "Video Ready",
+        description: `${trimmedFile.name} (${formatBytes(trimmedFile.size)})`,
+      });
     } else {
       setAudioFile(trimmedFile);
-      toast({ title: "Audio Trimmed", description: `Trimmed to ${(trimmedFile.size / 1024 / 1024).toFixed(2)} MB.` });
+      toast({
+        title: "Audio Ready",
+        description: `${trimmedFile.name} (${formatBytes(trimmedFile.size)})`,
+      });
     }
     setPendingTrimFile(null);
   };
@@ -293,8 +300,10 @@ export function CreateForm({
         const cleanFontConfig: Record<string, any> = {};
         if (fontConfig.titleFont && fontConfig.titleFont !== "default") cleanFontConfig.titleFont = fontConfig.titleFont;
         if (fontConfig.titleSize) cleanFontConfig.titleSize = fontConfig.titleSize;
+        if (fontConfig.titleColor && fontConfig.titleColor !== "default") cleanFontConfig.titleColor = fontConfig.titleColor;
         if (fontConfig.subtitleFont && fontConfig.subtitleFont !== "default") cleanFontConfig.subtitleFont = fontConfig.subtitleFont;
         if (fontConfig.subtitleSize) cleanFontConfig.subtitleSize = fontConfig.subtitleSize;
+        if (fontConfig.subtitleColor && fontConfig.subtitleColor !== "default") cleanFontConfig.subtitleColor = fontConfig.subtitleColor;
         if (typeof fontConfig.subtitleMaxWords === "number" && fontConfig.subtitleMaxWords > 0) {
           cleanFontConfig.subtitleMaxWords = fontConfig.subtitleMaxWords;
         }
@@ -303,8 +312,10 @@ export function CreateForm({
           dataToSave.fontConfig = cleanFontConfig;
           if (cleanFontConfig.titleFont) dataToSave.titleFont = cleanFontConfig.titleFont;
           if (cleanFontConfig.titleSize) dataToSave.titleSize = cleanFontConfig.titleSize;
+          if (cleanFontConfig.titleColor) dataToSave.titleColor = cleanFontConfig.titleColor;
           if (cleanFontConfig.subtitleFont) dataToSave.subtitleFont = cleanFontConfig.subtitleFont;
           if (cleanFontConfig.subtitleSize) dataToSave.subtitleSize = cleanFontConfig.subtitleSize;
+          if (cleanFontConfig.subtitleColor) dataToSave.subtitleColor = cleanFontConfig.subtitleColor;
           if (typeof cleanFontConfig.subtitleMaxWords === "number") dataToSave.subtitleMaxWords = cleanFontConfig.subtitleMaxWords;
         }
       }
@@ -359,7 +370,7 @@ export function CreateForm({
     }
   };
 
-  const isVideo = mediaFile?.type.startsWith("video/");
+  const isVideo = isVideoFile(mediaFile);
 
   return (
     <>
@@ -456,7 +467,7 @@ export function CreateForm({
                       type="media"
                       srtContent={srtContent}
                       onClear={() => setMediaFile(null)}
-                      onTrim={mediaFile.type.startsWith("video/") ? () => openTrimmerForExisting("media") : undefined}
+                      onTrim={isVideoFile(mediaFile) ? () => openTrimmerForExisting("media") : undefined}
                     />
                   )}
                 </div>

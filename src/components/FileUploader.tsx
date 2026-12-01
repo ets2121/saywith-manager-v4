@@ -30,6 +30,7 @@ export function FileUploader({ onFileSelect, accept, label, file, className, id 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
     onFileSelect(selectedFile || null);
+    e.target.value = "";
   };
 
   const handleButtonClick = () => {

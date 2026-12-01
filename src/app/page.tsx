@@ -5,11 +5,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreateForm } from "@/components/CreateForm";
 import { EditForm } from "@/components/EditForm";
 import QrArtStudio from "@/components/QrArtStudio";
+import { ToolsResourcesTab } from "@/components/ToolsResourcesTab";
 import { ConnectionTestDialog } from "@/components/ConnectionTestDialog";
 import { SayWithLogo } from "@/components/SayWithLogo";
 import { LockScreen } from "@/components/LockScreen";
 import { AutoUpdateBanner } from "@/components/AutoUpdateBanner";
-import { FilePlus2, Edit, QrCode, Settings, Server, Database, Cloud, HardDrive, Sparkles } from "lucide-react";
+import { FilePlus2, Edit, QrCode, Wrench, Settings, Server, Database, Cloud, HardDrive, Sparkles } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -167,19 +168,50 @@ export default function Home() {
           </p>
         </header>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-3 bg-muted/50 p-1">
-            <TabsTrigger value="create" className="gap-2">
-              <FilePlus2 className="h-4 w-4" />
+        <Tabs
+          value={activeTab}
+          onValueChange={(val) => {
+            setActiveTab(val);
+            if (typeof document !== "undefined") {
+              requestAnimationFrame(() => {
+                const activeEl = document.querySelector(`[role="tab"][data-state="active"]`);
+                activeEl?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+              });
+            }
+          }}
+          className="w-full"
+        >
+          <TabsList
+            aria-label="Studio workspace sections"
+            className="flex w-full flex-nowrap overflow-x-auto justify-start sm:grid sm:grid-cols-4 bg-muted/50 p-1 gap-1"
+          >
+            <TabsTrigger
+              value="create"
+              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
+            >
+              <FilePlus2 className="h-4 w-4" aria-hidden="true" />
               <span>Create New</span>
             </TabsTrigger>
-            <TabsTrigger value="edit" className="gap-2">
-              <Edit className="h-4 w-4" />
+            <TabsTrigger
+              value="edit"
+              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
+            >
+              <Edit className="h-4 w-4" aria-hidden="true" />
               <span>Edit Existing</span>
             </TabsTrigger>
-            <TabsTrigger value="qr" className="gap-2">
-              <QrCode className="h-4 w-4 text-primary" />
+            <TabsTrigger
+              value="qr"
+              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
+            >
+              <QrCode className="h-4 w-4 text-primary" aria-hidden="true" />
               <span>QR Art Studio</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="tools"
+              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
+            >
+              <Wrench className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span>Tools</span>
             </TabsTrigger>
           </TabsList>
 
@@ -193,6 +225,10 @@ export default function Home() {
 
           <TabsContent value="qr" className="mt-6">
             <QrArtStudio qrId={selectedQrUrl} id={selectedQrId} />
+          </TabsContent>
+
+          <TabsContent value="tools" className="mt-6">
+            <ToolsResourcesTab />
           </TabsContent>
         </Tabs>
       </main>

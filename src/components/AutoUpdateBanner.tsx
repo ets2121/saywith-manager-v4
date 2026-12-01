@@ -17,6 +17,7 @@ declare global {
       onUpdateError?: (callback: (err: any) => void) => void;
       checkForUpdates?: () => Promise<any>;
       restartAndInstall?: () => Promise<void>;
+      openPath?: (targetPath: string) => Promise<{ ok: boolean; error?: string }>;
     };
   }
 }

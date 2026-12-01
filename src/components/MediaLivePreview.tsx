@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { Play, Pause, Volume2, VolumeX, Video, Music, Image as ImageIcon, X, Subtitles, Scissors } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { parseSrt, secondsToTime } from "@/lib/srt-utils";
+import { isVideoFile } from "@/lib/clientMediaTrimmer";
 
 interface MediaPreviewProps {
   file?: File | null;
@@ -50,7 +51,7 @@ export function MediaLivePreview({ file, url, onClear, onTrim, type, srtContent 
 
   if (!objectUrl) return null;
 
-  const isVideo = file ? file.type.startsWith("video/") : (url?.match(/\.(mp4|webm|ogg|mov)$/i) || false);
+  const isVideo = file ? isVideoFile(file) : (url?.match(/\.(mp4|webm|ogg|mov|mkv|avi)$/i) || false);
   const isImage = file ? file.type.startsWith("image/") : (url?.match(/\.(jpg|jpeg|png|webp|gif|svg)$/i) || false);
 
   if (type === "media") {
@@ -78,7 +79,7 @@ export function MediaLivePreview({ file, url, onClear, onTrim, type, srtContent 
                 className="h-6 text-[11px] px-2 gap-1 border-primary/40 text-primary hover:bg-primary/10"
               >
                 <Scissors className="h-3 w-3" />
-                Trim
+                Trim / Compress
               </Button>
             )}
             {onClear && (
@@ -166,7 +167,7 @@ export function MediaLivePreview({ file, url, onClear, onTrim, type, srtContent 
               className="h-6 text-[11px] px-2 gap-1 border-primary/40 text-primary hover:bg-primary/10"
             >
               <Scissors className="h-3 w-3" />
-              Trim
+              Trim / Compress
             </Button>
           )}
           {onClear && (

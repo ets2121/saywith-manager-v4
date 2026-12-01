@@ -152,6 +152,26 @@ ipcMain.handle("restart-and-install", () => {
   autoUpdater.quitAndInstall();
 });
 
+ipcMain.handle("open-path", async (_event, targetPath) => {
+  if (!targetPath || typeof targetPath !== "string") {
+    return { ok: false, error: "Invalid path." };
+  }
+  const clean = targetPath.trim().replace(/^["']|["']$/g, "");
+  try {
+    if (/^https?:\/\//i.test(clean)) {
+      await shell.openExternal(clean);
+      return { ok: true };
+    }
+    const errMsg = await shell.openPath(clean);
+    if (errMsg) {
+      return { ok: false, error: errMsg };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err?.message || "Failed to open path." };
+  }
+});
+
 async function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1320,
