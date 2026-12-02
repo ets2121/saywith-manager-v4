@@ -21,4 +21,6 @@ contextBridge.exposeInMainWorld("electronAPI", {
   checkForUpdates: () => ipcRenderer.invoke("check-for-updates"),
   restartAndInstall: () => ipcRenderer.invoke("restart-and-install"),
   openPath: (targetPath) => ipcRenderer.invoke("open-path", targetPath),
+  pickDirectory: (defaultPath) => ipcRenderer.invoke("pick-directory", defaultPath),
+  pickFileInDir: (options) => ipcRenderer.invoke("pick-file-in-dir", options),
 });

@@ -6,13 +6,16 @@ import { CreateForm } from "@/components/CreateForm";
 import { EditForm } from "@/components/EditForm";
 import QrArtStudio from "@/components/QrArtStudio";
 import { ToolsResourcesTab } from "@/components/ToolsResourcesTab";
+import { FactoryTab, type FactoryTransferPayload } from "@/components/FactoryTab";
 import { ConnectionTestDialog } from "@/components/ConnectionTestDialog";
 import { GeneratedUrlSettingsDialog } from "@/components/GeneratedUrlSettingsDialog";
+import { RootPathSettingsDialog } from "@/components/RootPathSettingsDialog";
 import { useGeneratedBaseUrl } from "@/lib/baseUrlSettings";
+import { useRootPath } from "@/lib/rootPathSettings";
 import { SayWithLogo } from "@/components/SayWithLogo";
 import { LockScreen } from "@/components/LockScreen";
 import { AutoUpdateBanner } from "@/components/AutoUpdateBanner";
-import { FilePlus2, Edit, QrCode, Wrench, Settings, Server, Database, Cloud, HardDrive, Sparkles, Link2 } from "lucide-react";
+import { FilePlus2, Edit, QrCode, Wrench, Factory, Settings, Server, Database, Cloud, HardDrive, Sparkles, Link2, FolderOpen } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,7 +38,10 @@ export default function Home() {
   const [selectedQrId, setSelectedQrId] = useState("");
   const [selectedQrUrl, setSelectedQrUrl] = useState("");
   const [urlSettingsOpen, setUrlSettingsOpen] = useState(false);
+  const [rootPathSettingsOpen, setRootPathSettingsOpen] = useState(false);
+  const [createPrefill, setCreatePrefill] = useState<FactoryTransferPayload | null>(null);
   const { baseUrl, buildUrl } = useGeneratedBaseUrl();
+  const { rootPath } = useRootPath();
 
   useEffect(() => {
     setMounted(true);
@@ -162,6 +168,21 @@ export default function Home() {
                   </DropdownMenuItem>
 
                   <DropdownMenuSeparator />
+                  <DropdownMenuLabel>Default Root Folder Path</DropdownMenuLabel>
+                  <DropdownMenuItem
+                    onClick={() => setRootPathSettingsOpen(true)}
+                    className="flex flex-col items-start gap-0.5 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2 font-medium">
+                      <FolderOpen className="h-4 w-4 text-primary" />
+                      Set Root Folder...
+                    </span>
+                    <span className="text-[11px] font-mono text-muted-foreground truncate max-w-[195px] pl-6">
+                      {rootPath || "Not set yet"}
+                    </span>
+                  </DropdownMenuItem>
+
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={() => {
                       if (typeof window !== "undefined" && window.electronAPI?.checkForUpdates) {
@@ -201,7 +222,7 @@ export default function Home() {
         >
           <TabsList
             aria-label="Studio workspace sections"
-            className="flex w-full flex-nowrap overflow-x-auto justify-start sm:grid sm:grid-cols-4 bg-muted/50 p-1 gap-1"
+            className="flex w-full flex-nowrap overflow-x-auto justify-start sm:grid sm:grid-cols-5 bg-muted/50 p-1 gap-1"
           >
             <TabsTrigger
               value="create"
@@ -216,6 +237,13 @@ export default function Home() {
             >
               <Edit className="h-4 w-4" aria-hidden="true" />
               <span>Edit Existing</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="factory"
+              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
+            >
+              <Factory className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span>Factory</span>
             </TabsTrigger>
             <TabsTrigger
               value="qr"
@@ -234,11 +262,25 @@ export default function Home() {
           </TabsList>
 
           <TabsContent value="create" className="mt-6">
-            <CreateForm storageProvider={storageProvider} onOpenQr={handleOpenQrForId} />
+            <CreateForm
+              storageProvider={storageProvider}
+              onOpenQr={handleOpenQrForId}
+              prefillData={createPrefill}
+              onPrefillConsumed={() => setCreatePrefill(null)}
+            />
           </TabsContent>
 
           <TabsContent value="edit" className="mt-6">
             <EditForm onOpenQr={handleOpenQrForId} />
+          </TabsContent>
+
+          <TabsContent value="factory" className="mt-6">
+            <FactoryTab
+              onSendToCreate={(payload) => {
+                setCreatePrefill(payload);
+                setActiveTab("create");
+              }}
+            />
           </TabsContent>
 
           <TabsContent value="qr" className="mt-6">
@@ -258,6 +300,11 @@ export default function Home() {
       <GeneratedUrlSettingsDialog
         open={urlSettingsOpen}
         onOpenChange={setUrlSettingsOpen}
+      />
+
+      <RootPathSettingsDialog
+        open={rootPathSettingsOpen}
+        onOpenChange={setRootPathSettingsOpen}
       />
     </div>
   );
