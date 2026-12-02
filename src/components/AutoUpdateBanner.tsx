@@ -18,6 +18,18 @@ declare global {
       checkForUpdates?: () => Promise<any>;
       restartAndInstall?: () => Promise<void>;
       openPath?: (targetPath: string) => Promise<{ ok: boolean; error?: string }>;
+      pickDirectory?: (defaultPath?: string) => Promise<{ canceled: boolean; path?: string; error?: string }>;
+      pickFileInDir?: (options?: {
+        defaultPath?: string;
+        title?: string;
+        filters?: { name: string; extensions: string[] }[];
+      }) => Promise<{
+        canceled: boolean;
+        filePath?: string;
+        fileName?: string;
+        bytes?: string;
+        error?: string;
+      }>;
     };
   }
 }

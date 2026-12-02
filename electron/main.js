@@ -1,5 +1,6 @@
-const { app, BrowserWindow, shell, ipcMain } = require("electron");
+const { app, BrowserWindow, shell, ipcMain, dialog } = require("electron");
 const path = require("path");
+const fs = require("fs");
 const http = require("http");
 const { autoUpdater } = require("electron-updater");
 
@@ -169,6 +170,59 @@ ipcMain.handle("open-path", async (_event, targetPath) => {
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err?.message || "Failed to open path." };
+  }
+});
+
+ipcMain.handle("pick-directory", async (_event, defaultPath) => {
+  try {
+    const startPath =
+      defaultPath && typeof defaultPath === "string" && fs.existsSync(defaultPath)
+        ? defaultPath
+        : app.getPath("desktop");
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: "Select Default Root Folder",
+      defaultPath: startPath,
+      properties: ["openDirectory", "createDirectory"],
+    });
+    if (result.canceled || !result.filePaths?.length) {
+      return { canceled: true };
+    }
+    return { canceled: false, path: result.filePaths[0] };
+  } catch (err) {
+    return { canceled: true, error: err?.message || "Failed to open directory picker." };
+  }
+});
+
+ipcMain.handle("pick-file-in-dir", async (_event, options = {}) => {
+  try {
+    const { defaultPath, filters, title } = options || {};
+    const validDefault =
+      defaultPath && typeof defaultPath === "string" && fs.existsSync(defaultPath)
+        ? defaultPath
+        : app.getPath("desktop");
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: title || "Select Media File",
+      defaultPath: validDefault,
+      filters: Array.isArray(filters) && filters.length > 0 ? filters : undefined,
+      properties: ["openFile"],
+    });
+    if (result.canceled || !result.filePaths?.length) {
+      return { canceled: true };
+    }
+    const filePath = result.filePaths[0];
+    const stat = fs.statSync(filePath);
+    if (stat.size > 512 * 1024 * 1024) {
+      return { canceled: true, error: "File exceeds 512MB safety limit." };
+    }
+    const buffer = fs.readFileSync(filePath);
+    return {
+      canceled: false,
+      filePath,
+      fileName: path.basename(filePath),
+      bytes: buffer.toString("base64"),
+    };
+  } catch (err) {
+    return { canceled: true, error: err?.message || "Failed to open file." };
   }
 });
 

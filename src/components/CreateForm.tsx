@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -15,7 +15,7 @@ import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, For
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Copy, QrCode } from "lucide-react";
+import { Loader2, Copy, QrCode, FolderOpen, RefreshCw, Sparkles } from "lucide-react";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { FileUploader } from "./FileUploader";
 import { MediaLivePreview } from "./MediaLivePreview";
@@ -25,6 +25,8 @@ import { TemplateCustomizerDialog, type TemplateFontConfig } from "./TemplateCus
 import { cleanWatermarks } from "@/lib/srt-utils";
 import { isVideoFile, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
 import { useGeneratedBaseUrl } from "@/lib/baseUrlSettings";
+import { useRootPath, joinLocalPath } from "@/lib/rootPathSettings";
+import type { FactoryFolderInfo, FactoryFileInfo, FactoryTransferPayload } from "./FactoryTab";
 import { Progress } from "@/components/ui/progress";
 import templates from '@/lib/templates.json';
 import type { StorageProvider } from "@/app/page";
@@ -88,10 +90,20 @@ const uploadWithProgress = (url: string, formData: FormData, onProgress: (pct: n
 export function CreateForm({
   storageProvider,
   onOpenQr,
+  prefillData,
+  onPrefillConsumed,
 }: {
   storageProvider: StorageProvider;
-  onOpenQr?: (id: string) => void;
+  onOpenQr?: (id: string, contentName?: string) => void;
+  prefillData?: FactoryTransferPayload | null;
+  onPrefillConsumed?: () => void;
 }) {
+  const { rootPath } = useRootPath();
+  const [rootFolders, setRootFolders] = useState<FactoryFolderInfo[]>([]);
+  const [loadingFolders, setLoadingFolders] = useState(false);
+  const [selectedFolder, setSelectedFolder] = useState<string>(prefillData?.contentName || "");
+  const [loadingFolderAssets, setLoadingFolderAssets] = useState(false);
+
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [srtFile, setSrtFile] = useState<File | null>(null);
@@ -171,18 +183,143 @@ export function CreateForm({
   const [uploadStatus, setUploadStatus] = useState<string>("");
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
   const [newId, setNewId] = useState("");
+  const [createdContentName, setCreatedContentName] = useState("");
   const { toast } = useToast();
   const { baseUrl } = useGeneratedBaseUrl();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      name: "",
+      name: prefillData?.contentName || "",
       template: "",
       enabled: false,
       mute: false,
     },
   });
+
+  const fetchRootFolders = useCallback(async () => {
+    if (!rootPath) {
+      setRootFolders([]);
+      return;
+    }
+    setLoadingFolders(true);
+    try {
+      const res = await fetch(`/api/factory/folders?rootPath=${encodeURIComponent(rootPath)}`);
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.folders)) {
+        setRootFolders(data.folders);
+      } else {
+        setRootFolders([]);
+      }
+    } catch {
+      setRootFolders([]);
+    } finally {
+      setLoadingFolders(false);
+    }
+  }, [rootPath]);
+
+  useEffect(() => {
+    fetchRootFolders();
+  }, [fetchRootFolders]);
+
+  useEffect(() => {
+    if (!prefillData) return;
+    if (prefillData.contentName) {
+      form.setValue("name", prefillData.contentName, {
+        shouldDirty: true,
+        shouldTouch: true,
+        shouldValidate: true,
+      });
+      setSelectedFolder(prefillData.contentName);
+      fetchRootFolders();
+    }
+    if (prefillData.mediaFile) setMediaFile(prefillData.mediaFile);
+    if (prefillData.audioFile) setAudioFile(prefillData.audioFile);
+    if (prefillData.srtFile) setSrtFile(prefillData.srtFile);
+    if (prefillData.srtContent) setSrtContent(cleanWatermarks(prefillData.srtContent));
+    onPrefillConsumed?.();
+  }, [prefillData, form, onPrefillConsumed, fetchRootFolders]);
+
+  const activeFolderDir = selectedFolder && rootPath ? joinLocalPath(rootPath, selectedFolder) : rootPath || undefined;
+
+  const handleSelectFolderAsContentName = (folderName: string) => {
+    if (!folderName) return;
+    setSelectedFolder(folderName);
+    form.setValue("name", folderName, {
+      shouldDirty: true,
+      shouldTouch: true,
+      shouldValidate: true,
+    });
+  };
+
+  const handleAutoLoadFolderFiles = async (targetFolderName?: string) => {
+    const folder = targetFolderName || selectedFolder || form.getValues("name");
+    if (!rootPath || !folder) return;
+
+    setLoadingFolderAssets(true);
+    try {
+      const res = await fetch(
+        `/api/factory/folders?rootPath=${encodeURIComponent(rootPath)}&folder=${encodeURIComponent(folder)}`
+      );
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.files)) {
+        throw new Error(data?.error || "Folder could not be read.");
+      }
+
+      const files: FactoryFileInfo[] = data.files;
+      const latestVideo = files.find((f) => f.kind === "video");
+      const latestImage = files.find((f) => f.kind === "image");
+      const latestAudio = files.find((f) => f.kind === "audio");
+      const latestSrt = files.find((f) => f.kind === "srt");
+
+      const loadBlobFile = async (f: FactoryFileInfo) => {
+        const r = await fetch(
+          `/api/factory/file?rootPath=${encodeURIComponent(rootPath)}&folder=${encodeURIComponent(
+            folder
+          )}&fileName=${encodeURIComponent(f.name)}`
+        );
+        const b = await r.blob();
+        return new File([b], f.name, { type: f.mimeType || b.type || "application/octet-stream" });
+      };
+
+      const loadedLabels: string[] = [];
+      const primaryMedia = latestVideo || latestImage;
+      if (primaryMedia) {
+        setMediaFile(await loadBlobFile(primaryMedia));
+        loadedLabels.push(primaryMedia.name);
+      }
+      if (latestAudio) {
+        setAudioFile(await loadBlobFile(latestAudio));
+        loadedLabels.push(latestAudio.name);
+      }
+      if (latestSrt) {
+        const sFile = await loadBlobFile(latestSrt);
+        setSrtFile(sFile);
+        setSrtContent(cleanWatermarks(await sFile.text()));
+        loadedLabels.push(latestSrt.name);
+      }
+
+      if (loadedLabels.length > 0) {
+        toast({
+          title: "Folder Files Loaded",
+          description: `Loaded: ${loadedLabels.join(", ")}`,
+        });
+      } else {
+        toast({
+          title: "Folder Empty",
+          description: `No prepared media/audio/srt files found inside "${folder}".`,
+        });
+      }
+    } catch (err: any) {
+      toast({
+        variant: "destructive",
+        title: "Failed to Load Folder Files",
+        description: err?.message || "Could not inspect folder.",
+      });
+    } finally {
+      setLoadingFolderAssets(false);
+    }
+  };
 
   const copyToClipboard = (text: string) => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -339,6 +476,8 @@ export function CreateForm({
 
       await set(newSaywithRef, sanitizeForFirebase(dataToSave));
 
+      const submittedFolderOrName = (values.name || selectedFolder || "").trim();
+      setCreatedContentName(submittedFolderOrName);
       setShowSuccessDialog(true);
       copyToClipboard(`${baseUrl}${uniqueId}`);
       form.reset({ name: "", template: "", enabled: false, mute: false });
@@ -365,7 +504,7 @@ export function CreateForm({
   const openQrGenerator = () => {
     setShowSuccessDialog(false);
     if (onOpenQr) {
-      onOpenQr(newId);
+      onOpenQr(newId, createdContentName || undefined);
     } else {
       window.open(`/qr/${newId}`, '_blank');
     }
@@ -383,19 +522,85 @@ export function CreateForm({
               <CardDescription>Fill out the form below to add a new multimedia entry to the database.</CardDescription>
             </CardHeader>
             <CardContent className="p-6 pt-4 space-y-6 pb-24">
-              <FormField
-                control={form.control}
-                name="name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Content Name / Title</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g. Birthday greeting for Sarah" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
+              <div className="space-y-3">
+                <FormField
+                  control={form.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Content Name / Title</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g. Birthday greeting for Sarah" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                {rootPath && (
+                  <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium flex items-center gap-1.5 text-muted-foreground">
+                        <FolderOpen className="h-3.5 w-3.5 text-primary" />
+                        Select Folder as Content Name &amp; Upload Directory (Latest → Old)
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={fetchRootFolders}
+                        disabled={loadingFolders}
+                        className="h-6 px-2 text-[11px] gap-1"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${loadingFolders ? "animate-spin" : ""}`} />
+                        Refresh
+                      </Button>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <Select value={selectedFolder} onValueChange={handleSelectFolderAsContentName}>
+                        <SelectTrigger className="h-9 text-xs flex-1">
+                          <SelectValue
+                            placeholder={
+                              rootFolders.length === 0
+                                ? "No folders found in Root Path"
+                                : "Pick folder from Root Path (Latest → Old)..."
+                            }
+                          />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-60">
+                          {selectedFolder && !rootFolders.some((f) => f.name === selectedFolder) && (
+                            <SelectItem key={selectedFolder} value={selectedFolder} className="text-xs">
+                              {selectedFolder}
+                            </SelectItem>
+                          )}
+                          {rootFolders.map((f) => (
+                            <SelectItem key={f.name} value={f.name} className="text-xs">
+                              {f.name} ({f.fileCount} files &bull; {formatBytes(f.totalBytes)})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={!selectedFolder || loadingFolderAssets}
+                        onClick={() => handleAutoLoadFolderFiles()}
+                        className="h-9 text-xs gap-1.5 shrink-0 border border-primary/30 text-primary"
+                      >
+                        {loadingFolderAssets ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="h-3.5 w-3.5" />
+                        )}
+                        Load Folder Files
+                      </Button>
+                    </div>
+                  </div>
                 )}
-              />
+              </div>
 
               <div className="space-y-3">
                 <FormField
@@ -460,6 +665,7 @@ export function CreateForm({
                     label="Media File (Image or Video)"
                     accept="image/*,video/*"
                     file={mediaFile}
+                    baseDirectory={activeFolderDir}
                     onFileSelect={handleMediaFileSelect}
                   />
                   {mediaFile && (
@@ -479,6 +685,7 @@ export function CreateForm({
                     label="Audio Track (MP3)"
                     accept="audio/mpeg,audio/mp3,audio/*"
                     file={audioFile}
+                    baseDirectory={activeFolderDir}
                     onFileSelect={handleAudioFileSelect}
                   />
                   {audioFile && (
@@ -498,6 +705,7 @@ export function CreateForm({
                     label="Subtitles File (.srt or .txt)"
                     accept=".srt,.txt"
                     file={srtFile}
+                    baseDirectory={activeFolderDir}
                     onFileSelect={async (file) => {
                       setSrtFile(file);
                       if (file) {
@@ -518,6 +726,8 @@ export function CreateForm({
                     originalSrt={srtContent}
                     currentSrt={srtContent}
                     onSrtChange={setSrtContent}
+                    audioFile={audioFile}
+                    mediaFile={mediaFile}
                     title="Subtitles Preview & Studio"
                     description="Live cue stream, inline subtitle editor, and batch timing tools."
                   />

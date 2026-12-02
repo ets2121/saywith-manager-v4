@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -30,6 +30,7 @@ import { cleanWatermarks } from "@/lib/srt-utils";
 import { deleteStorageFile, deleteStorageEntry } from "@/lib/storageCleanup";
 import { isVideoFile, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
 import { useGeneratedBaseUrl } from "@/lib/baseUrlSettings";
+import { StorageUsageDialog, type StorageUsageRecord } from "./StorageUsageDialog";
 
 const formSchema = z.object({
   name: z.string().optional(),
@@ -109,7 +110,7 @@ const uploadWithProgress = (url: string, formData: FormData, onProgress: (pct: n
   });
 };
 
-export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
+export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: string) => void }) {
   const [id, setId] = useState("");
   const [loadedData, setLoadedData] = useState<DbData | null>(null);
   const [mediaFile, setMediaFile] = useState<File | null>(null);
@@ -191,12 +192,18 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [uploadStatus, setUploadStatus] = useState<string>("");
 
-  // Directory / Browse state
+  // Directory / Browse state with infinite scroll pagination
+  const PAGE_SIZE = 15;
   const [entriesList, setEntriesList] = useState<{ id: string; data: DbData }[]>([]);
   const [isLoadingDirectory, setIsLoadingDirectory] = useState(false);
   const [searchFilter, setSearchFilter] = useState("");
   const [showDirectory, setShowDirectory] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [usageMap, setUsageMap] = useState<Record<string, StorageUsageRecord>>({});
   const [itemToDelete, setItemToDelete] = useState<string | null>(null);
+
+  const directoryScrollRef = useRef<HTMLDivElement | null>(null);
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
 
   const { toast } = useToast();
   const { buildUrl } = useGeneratedBaseUrl();
@@ -297,7 +304,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
           return;
         }
       }
-    } catch {}
+    } catch { }
     setId(value);
   };
 
@@ -459,14 +466,14 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
         loadedData.fontConfig ||
         (loadedData.titleFont || loadedData.subtitleFont || loadedData.titleSize || loadedData.subtitleSize || loadedData.titleColor || loadedData.subtitleColor || loadedData.subtitleMaxWords
           ? {
-              ...(loadedData.titleFont ? { titleFont: loadedData.titleFont } : {}),
-              ...(loadedData.titleSize ? { titleSize: loadedData.titleSize } : {}),
-              ...(loadedData.titleColor ? { titleColor: loadedData.titleColor } : {}),
-              ...(loadedData.subtitleFont ? { subtitleFont: loadedData.subtitleFont } : {}),
-              ...(loadedData.subtitleSize ? { subtitleSize: loadedData.subtitleSize } : {}),
-              ...(loadedData.subtitleColor ? { subtitleColor: loadedData.subtitleColor } : {}),
-              ...(typeof loadedData.subtitleMaxWords === "number" ? { subtitleMaxWords: loadedData.subtitleMaxWords } : {}),
-            }
+            ...(loadedData.titleFont ? { titleFont: loadedData.titleFont } : {}),
+            ...(loadedData.titleSize ? { titleSize: loadedData.titleSize } : {}),
+            ...(loadedData.titleColor ? { titleColor: loadedData.titleColor } : {}),
+            ...(loadedData.subtitleFont ? { subtitleFont: loadedData.subtitleFont } : {}),
+            ...(loadedData.subtitleSize ? { subtitleSize: loadedData.subtitleSize } : {}),
+            ...(loadedData.subtitleColor ? { subtitleColor: loadedData.subtitleColor } : {}),
+            ...(typeof loadedData.subtitleMaxWords === "number" ? { subtitleMaxWords: loadedData.subtitleMaxWords } : {}),
+          }
           : null)
       );
 
@@ -592,6 +599,32 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
     return name.includes(term) || idStr.includes(term);
   });
 
+  const visibleEntries = filteredEntries.slice(0, visibleCount);
+  const hasMoreEntries = visibleCount < filteredEntries.length;
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [searchFilter, entriesList.length]);
+
+  useEffect(() => {
+    if (!showDirectory || !hasMoreEntries) return;
+    const rootEl = directoryScrollRef.current;
+    const targetEl = loadMoreSentinelRef.current;
+    if (!rootEl || !targetEl) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleCount((prev) => Math.min(filteredEntries.length, prev + PAGE_SIZE));
+        }
+      },
+      { root: rootEl, rootMargin: "80px", threshold: 0.01 }
+    );
+
+    observer.observe(targetEl);
+    return () => observer.disconnect();
+  }, [showDirectory, hasMoreEntries, filteredEntries.length, visibleCount]);
+
   const isVideo = isVideoFile(mediaFile) || Boolean(loadedData?.mediaUrl.match(/\.(mp4|webm|ogg|mov|mkv|avi)/i));
 
   return (
@@ -604,7 +637,8 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
               <CardTitle className="text-xl">Saved Media Directory</CardTitle>
               <CardDescription>Browse existing entries or search directly by Unique ID.</CardDescription>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <StorageUsageDialog entries={entriesList} onUsageLoaded={setUsageMap} />
               <Button
                 variant="outline"
                 size="sm"
@@ -665,78 +699,120 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                   {entriesList.length === 0 ? "No entries found in database." : "No entries matched your filter."}
                 </p>
               ) : (
-                <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
-                  {filteredEntries.map(({ id: entryId, data: item }) => (
-                    <div
-                      key={entryId}
-                      className={`flex items-center justify-between p-3 rounded-lg border transition-all ${
-                        id === entryId ? "border-primary bg-primary/10" : "border-border bg-background/50 hover:bg-muted/40"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className="w-10 h-10 rounded bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border">
-                          {item.mediaUrl?.match(/\.(mp4|webm|ogg)$/i) ? (
-                            <span className="text-xs font-bold text-primary">VIDEO</span>
-                          ) : item.mediaUrl ? (
-                            <img src={item.mediaUrl} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            <span className="text-xs font-bold text-muted-foreground">TXT</span>
-                          )}
-                        </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-mono text-muted-foreground px-1">
+                    <span>
+                      Showing <strong className="text-foreground">{visibleEntries.length}</strong> of{" "}
+                      <strong className="text-foreground">{filteredEntries.length}</strong> records
+                    </span>
+                    {hasMoreEntries && <span>Scroll down to load more</span>}
+                  </div>
 
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-sm truncate">{item.name || "Untitled"}</span>
-                            <Badge variant={item.enabled ? "default" : "secondary"} className="text-[10px] px-1.5 py-0 h-4">
-                              {item.enabled ? "Active" : "Draft"}
-                            </Badge>
-                          </div>
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
-                            <code className="text-foreground/80 font-mono">{entryId}</code>
-                            <span>&bull;</span>
-                            <span className="flex items-center gap-1">
-                              {getProviderIcon(item.storageProvider)}
-                              {item.storageProvider || "firebase"}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0 pl-2">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleLoadItem(entryId)}
-                          className="h-8 px-2.5 text-xs gap-1"
+                  <div
+                    ref={directoryScrollRef}
+                    className="max-h-80 overflow-y-auto space-y-2 pr-1"
+                  >
+                    {visibleEntries.map(({ id: entryId, data: item }) => {
+                      const recUsage = usageMap[entryId];
+                      return (
+                        <div
+                          key={entryId}
+                          className={`flex items-center justify-between p-3 rounded-lg border transition-all ${id === entryId ? "border-primary bg-primary/10" : "border-border bg-background/50 hover:bg-muted/40"
+                            }`}
                         >
-                          <Edit3 className="h-3.5 w-3.5" />
-                          Edit
-                        </Button>
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div className="w-10 h-10 rounded bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border">
+                              {item.mediaUrl?.match(/\.(mp4|webm|ogg)$/i) ? (
+                                <span className="text-xs font-bold text-primary">VIDEO</span>
+                              ) : item.mediaUrl ? (
+                                <img src={item.mediaUrl} alt="" className="w-full h-full object-cover" />
+                              ) : (
+                                <span className="text-xs font-bold text-muted-foreground">TXT</span>
+                              )}
+                            </div>
 
-                        {onOpenQr && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => onOpenQr(entryId)}
-                            className="h-8 px-2 text-xs gap-1"
-                            title="Open in QR Art Studio"
-                          >
-                            <QrCode className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <span className="font-semibold text-sm truncate">{item.name || "Untitled"}</span>
+                                <Badge variant={item.enabled ? "default" : "secondary"} className="text-[10px] px-1.5 py-0 h-4">
+                                  {item.enabled ? "Active" : "Draft"}
+                                </Badge>
+                                {recUsage && (
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 font-mono text-primary border-primary/30">
+                                    {formatBytes(recUsage.totalBytes)}
+                                  </Badge>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
+                                <code className="text-foreground/80 font-mono">{entryId}</code>
+                                <span>&bull;</span>
+                                <span className="flex items-center gap-1">
+                                  {getProviderIcon(item.storageProvider)}
+                                  {item.storageProvider || "firebase"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
 
+                          <div className="flex items-center gap-1.5 shrink-0 pl-2">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleLoadItem(entryId)}
+                              className="h-8 px-2.5 text-xs gap-1"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                              Edit
+                            </Button>
+
+                            {onOpenQr && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => onOpenQr(entryId, item.name)}
+                                className="h-8 px-2 text-xs gap-1"
+                                title="Open in QR Art Studio"
+                              >
+                                <QrCode className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setItemToDelete(entryId)}
+                              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                              title="Delete entry"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {hasMoreEntries && (
+                      <div
+                        ref={loadMoreSentinelRef}
+                        className="py-2 flex items-center justify-center"
+                      >
                         <Button
-                          size="sm"
+                          type="button"
                           variant="ghost"
-                          onClick={() => setItemToDelete(entryId)}
-                          className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                          title="Delete entry"
+                          size="sm"
+                          onClick={() =>
+                            setVisibleCount((prev) =>
+                              Math.min(filteredEntries.length, prev + PAGE_SIZE)
+                            )
+                          }
+                          className="text-xs text-muted-foreground hover:text-foreground gap-1.5"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          Load more ({filteredEntries.length - visibleEntries.length} remaining)
                         </Button>
                       </div>
-                    </div>
-                  ))}
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -777,7 +853,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                 </div>
               </div>
               {onOpenQr && (
-                <Button variant="outline" size="sm" onClick={() => onOpenQr(id)} className="gap-2">
+                <Button variant="outline" size="sm" onClick={() => onOpenQr(id, loadedData.name)} className="gap-2">
                   <QrCode className="h-4 w-4 text-primary" />
                   Open in QR Studio
                 </Button>
@@ -835,7 +911,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                       sampleSubtitle={
                         srtContent
                           ? srtContent.split(/\r?\n\s*\r?\n/)[0]?.split(/\r?\n/).slice(2).join(" ") ||
-                            "Say it with style, make it unforgettable."
+                          "Say it with style, make it unforgettable."
                           : "Say it with style, make it unforgettable."
                       }
                       fontConfig={fontConfig}
@@ -922,6 +998,10 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                     originalSrt={loadedData.srtContent || ""}
                     currentSrt={srtContent}
                     onSrtChange={setSrtContent}
+                    audioFile={audioFile}
+                    audioUrl={!audioFile ? loadedData.audioUrl : null}
+                    mediaFile={mediaFile}
+                    mediaUrl={!mediaFile ? loadedData.mediaUrl : null}
                     title="Subtitles (SRT) Preview & Studio"
                     description="Live cue stream, interactive cue editor, batch timing tools, or raw SRT editing."
                   />

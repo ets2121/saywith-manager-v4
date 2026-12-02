@@ -24,6 +24,8 @@ export function MediaLivePreview({ file, url, onClear, onTrim, type, srtContent 
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
+    setCurrentTime(0);
+    setIsPlaying(false);
     if (file) {
       const u = URL.createObjectURL(file);
       setObjectUrl(u);
@@ -36,6 +38,21 @@ export function MediaLivePreview({ file, url, onClear, onTrim, type, srtContent 
       setObjectUrl(null);
     }
   }, [file, url]);
+
+  // Smooth frame-rate subtitle sync while video or audio is playing
+  useEffect(() => {
+    if (!isPlaying) return;
+    let rafId = 0;
+    const syncTime = () => {
+      const el = videoRef.current || audioRef.current;
+      if (el) {
+        setCurrentTime(el.currentTime);
+      }
+      rafId = requestAnimationFrame(syncTime);
+    };
+    rafId = requestAnimationFrame(syncTime);
+    return () => cancelAnimationFrame(rafId);
+  }, [isPlaying]);
 
   // Parse cues for live subtitle overlay
   const cues = useMemo(() => {
@@ -105,6 +122,10 @@ export function MediaLivePreview({ file, url, onClear, onTrim, type, srtContent 
                 src={objectUrl}
                 controls
                 playsInline
+                onPlay={() => setIsPlaying(true)}
+                onPause={() => setIsPlaying(false)}
+                onEnded={() => setIsPlaying(false)}
+                onSeeked={(e) => setCurrentTime(e.currentTarget.currentTime)}
                 onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
                 className="max-h-72 w-full object-contain"
               />
@@ -199,6 +220,9 @@ export function MediaLivePreview({ file, url, onClear, onTrim, type, srtContent 
         <audio
           ref={audioRef}
           src={objectUrl}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          onSeeked={(e) => setCurrentTime(e.currentTarget.currentTime)}
           onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
           onEnded={() => setIsPlaying(false)}
           className="w-full h-8 accent-primary"
@@ -224,9 +248,11 @@ export function MediaLivePreview({ file, url, onClear, onTrim, type, srtContent 
           </span>
           <span className="font-medium text-foreground break-words">{activeCue.text}</span>
         </div>
-      ) : cues.length > 0 && isPlaying ? (
-        <div className="text-[11px] text-muted-foreground/60 italic text-center py-1">
-          (No subtitle dialogue at {secondsToTime(currentTime)})
+      ) : cues.length > 0 ? (
+        <div className="text-[11px] text-muted-foreground/75 italic text-center py-1 bg-black/25 rounded border border-border/50">
+          {isPlaying
+            ? `(No subtitle dialogue at ${secondsToTime(currentTime)})`
+            : `${cues.length} subtitle cue${cues.length === 1 ? "" : "s"} synced — press Play to preview live SRT`}
         </div>
       ) : null}
     </div>
