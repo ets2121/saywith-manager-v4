@@ -101,7 +101,7 @@ export function CreateForm({
   const { rootPath } = useRootPath();
   const [rootFolders, setRootFolders] = useState<FactoryFolderInfo[]>([]);
   const [loadingFolders, setLoadingFolders] = useState(false);
-  const [selectedFolder, setSelectedFolder] = useState<string>("");
+  const [selectedFolder, setSelectedFolder] = useState<string>(prefillData?.contentName || "");
   const [loadingFolderAssets, setLoadingFolderAssets] = useState(false);
 
   const [mediaFile, setMediaFile] = useState<File | null>(null);
@@ -189,7 +189,7 @@ export function CreateForm({
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      name: "",
+      name: prefillData?.contentName || "",
       template: "",
       enabled: false,
       mute: false,
@@ -223,20 +223,32 @@ export function CreateForm({
 
   useEffect(() => {
     if (!prefillData) return;
-    form.setValue("name", prefillData.contentName);
-    setSelectedFolder(prefillData.contentName);
+    if (prefillData.contentName) {
+      form.setValue("name", prefillData.contentName, {
+        shouldDirty: true,
+        shouldTouch: true,
+        shouldValidate: true,
+      });
+      setSelectedFolder(prefillData.contentName);
+      fetchRootFolders();
+    }
     if (prefillData.mediaFile) setMediaFile(prefillData.mediaFile);
     if (prefillData.audioFile) setAudioFile(prefillData.audioFile);
     if (prefillData.srtFile) setSrtFile(prefillData.srtFile);
     if (prefillData.srtContent) setSrtContent(cleanWatermarks(prefillData.srtContent));
     onPrefillConsumed?.();
-  }, [prefillData, form, onPrefillConsumed]);
+  }, [prefillData, form, onPrefillConsumed, fetchRootFolders]);
 
   const activeFolderDir = selectedFolder && rootPath ? joinLocalPath(rootPath, selectedFolder) : rootPath || undefined;
 
   const handleSelectFolderAsContentName = (folderName: string) => {
+    if (!folderName) return;
     setSelectedFolder(folderName);
-    form.setValue("name", folderName);
+    form.setValue("name", folderName, {
+      shouldDirty: true,
+      shouldTouch: true,
+      shouldValidate: true,
+    });
   };
 
   const handleAutoLoadFolderFiles = async (targetFolderName?: string) => {
@@ -554,6 +566,11 @@ export function CreateForm({
                           />
                         </SelectTrigger>
                         <SelectContent className="max-h-60">
+                          {selectedFolder && !rootFolders.some((f) => f.name === selectedFolder) && (
+                            <SelectItem key={selectedFolder} value={selectedFolder} className="text-xs">
+                              {selectedFolder}
+                            </SelectItem>
+                          )}
                           {rootFolders.map((f) => (
                             <SelectItem key={f.name} value={f.name} className="text-xs">
                               {f.name} ({f.fileCount} files &bull; {formatBytes(f.totalBytes)})

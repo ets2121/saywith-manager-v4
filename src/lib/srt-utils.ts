@@ -47,47 +47,69 @@ export const secondsToTime = (totalSeconds: number): string => {
 export const parseSrt = (srtContent: string): SrtCue[] => {
   if (!srtContent || !srtContent.trim()) return [];
 
-  // Normalize Windows CRLF and Mac CR to standard LF
-  const normalized = srtContent.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  // Strip UTF-8 BOM / zero-width chars and normalize CRLF/CR to LF
+  const normalized = srtContent
+    .replace(/^\uFEFF/, '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+
   const cues: SrtCue[] = [];
-  const blocks = normalized.trim().split(/\n\s*\n/);
+  const rawBlocks = normalized.trim().split(/\n\s*\n/);
+  const timeRangeRegex =
+    /(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}|\d{1,2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}|\d{1,2}:\d{2}[,.]\d{1,3})/;
 
-  for (let bIndex = 0; bIndex < blocks.length; bIndex++) {
-    const block = blocks[bIndex].trim();
-    if (!block) continue;
+  for (let bIndex = 0; bIndex < rawBlocks.length; bIndex++) {
+    const block = rawBlocks[bIndex].trim();
+    if (!block || /^WEBVTT\b/i.test(block)) continue;
+
     const lines = block.split('\n');
-    if (lines.length < 1) continue;
-
-    let index = bIndex + 1;
-    let timeLineIndex = 0;
-    const potentialIndex = parseInt(lines[0].trim(), 10);
-    const isIndexNumeric = !isNaN(potentialIndex) && !lines[0].includes('-->');
-
-    if (isIndexNumeric) {
-      index = potentialIndex;
-      timeLineIndex = 1;
-    } else {
-      index = cues.length + 1;
-      timeLineIndex = 0;
+    // Support blocks that accidentally omit blank lines between cues
+    const timeLineIndices: number[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (timeRangeRegex.test(lines[i])) {
+        timeLineIndices.push(i);
+      }
     }
 
-    if (lines.length <= timeLineIndex) continue;
+    if (timeLineIndices.length === 0) continue;
 
-    // Support both 00:00:00,000 and 00:00,000 formats
-    const timeMatch = lines[timeLineIndex].match(/(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}|\d{1,2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}|\d{1,2}:\d{2}[,.]\d{1,3})/);
+    for (let t = 0; t < timeLineIndices.length; t++) {
+      const timeLineIndex = timeLineIndices[t];
+      const nextTimeLineIndex = t + 1 < timeLineIndices.length ? timeLineIndices[t + 1] : lines.length;
 
-    if (timeMatch) {
-      const start = timeToSeconds(timeMatch[1]);
-      const end = timeToSeconds(timeMatch[2]);
-      const text = lines.slice(timeLineIndex + 1).join('\n');
+      let index = cues.length + 1;
+      if (timeLineIndex > 0) {
+        const prevLine = lines[timeLineIndex - 1].trim();
+        const potentialIndex = parseInt(prevLine, 10);
+        if (!isNaN(potentialIndex) && /^\d+$/.test(prevLine)) {
+          index = potentialIndex;
+        }
+      }
 
-      cues.push({
-        id: `cue-${index}-${bIndex}-${Math.random().toString(36).substring(2, 7)}`,
-        index,
-        start,
-        end,
-        text
-      });
+      // If there's another cue following in the same block with an index line right above it, exclude that index line from text
+      let textEndLine = nextTimeLineIndex;
+      if (t + 1 < timeLineIndices.length && textEndLine - 1 > timeLineIndex) {
+        const maybeNextIndex = lines[textEndLine - 1].trim();
+        if (/^\d+$/.test(maybeNextIndex)) {
+          textEndLine -= 1;
+        }
+      }
+
+      const timeMatch = lines[timeLineIndex].match(timeRangeRegex);
+      if (timeMatch) {
+        const start = timeToSeconds(timeMatch[1]);
+        const end = timeToSeconds(timeMatch[2]);
+        const text = lines.slice(timeLineIndex + 1, textEndLine).join('\n').trimEnd();
+
+        cues.push({
+          id: `cue-${index}-${bIndex}-${t}-${Math.random().toString(36).substring(2, 7)}`,
+          index,
+          start,
+          end,
+          text
+        });
+      }
     }
   }
 
@@ -200,8 +222,32 @@ export const validateSrt = (srtContent: string): SrtValidationResult => {
 };
 
 export const cleanWatermarks = (srtContent: string): string => {
-  return srtContent
+  if (!srtContent) return srtContent;
+
+  const cleanedRaw = srtContent
+    .replace(/^\uFEFF/, "")
     .replace(/Transcribed by TurboScribe\.ai\. Go Unlimited to remove this message/gi, "made by SayWith")
     .replace(/Transcribed by TurboScribe\.ai/gi, "made by SayWith")
-    .replace(/TurboScribe\.ai/gi, "SayWith");
+    .replace(/TurboScribe\.ai/gi, "SayWith")
+    // Strip UniScribe watermark in both full parenthesized form and variants
+    .replace(
+      /\(\s*Transcribed\s+by\s+UniScribe\s*(?:\(\s*https?:\/\/(?:www\.)?uniscribe\.co\/?\s*\))?\.?\s*(?:Upgrade\s+to\s+remove\s+this\s+message\.?)?\s*\)/gi,
+      ""
+    )
+    .replace(
+      /Transcribed\s+by\s+UniScribe\s*(?:\(\s*https?:\/\/(?:www\.)?uniscribe\.co\/?\s*\))?\.?\s*(?:Upgrade\s+to\s+remove\s+this\s+message\.?)?/gi,
+      ""
+    )
+    .replace(/[ \t]+(\r?\n)/g, "$1")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+
+  // If stripping a watermark left an empty subtitle cue block, remove empty cues and re-index cleanly
+  const parsed = parseSrt(cleanedRaw);
+  if (parsed.length > 0 && parsed.some((cue) => !cue.text.trim())) {
+    const nonEmpty = parsed.filter((cue) => cue.text.trim().length > 0);
+    return compileSrt(nonEmpty);
+  }
+
+  return cleanedRaw;
 };

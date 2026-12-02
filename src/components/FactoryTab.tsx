@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import { useRootPath, joinLocalPath, sanitizeFolderOrFileBase } from "@/lib/rootPathSettings";
 import { isVideoFile, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
+import { cleanWatermarks } from "@/lib/srt-utils";
 import { MediaTrimmerDialog } from "./MediaTrimmerDialog";
 import { RootPathSettingsDialog } from "./RootPathSettingsDialog";
 
@@ -422,13 +423,20 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
 
     setIsSavingRole(role);
     try {
+      let uploadFile = file;
+      if (role === "srt") {
+        const rawText = await file.text();
+        const cleanedText = cleanWatermarks(rawText);
+        uploadFile = new File([cleanedText], file.name, { type: "text/plain;charset=utf-8" });
+      }
+
       const fd = new FormData();
       fd.append("rootPath", rootPath);
       fd.append("folder", selectedFolder);
       fd.append("contentName", selectedFolder);
       fd.append("role", role);
       fd.append("replaceExisting", "true");
-      fd.append("file", file);
+      fd.append("file", uploadFile);
 
       const res = await fetch("/api/factory/file", {
         method: "POST",
@@ -489,7 +497,7 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
           )}&fileName=${encodeURIComponent(f.name)}`
         );
         const txt = await res.text();
-        setPreviewSrtText(txt);
+        setPreviewSrtText(cleanWatermarks(txt));
       } catch {
         setPreviewSrtText("(Failed to load text preview)");
       }
@@ -553,7 +561,7 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
       const mediaFile = primaryMediaInfo ? await loadFolderFileAsBlobFile(primaryMediaInfo) : null;
       const audioFile = latestAudio ? await loadFolderFileAsBlobFile(latestAudio) : null;
       const srtFile = latestSrt ? await loadFolderFileAsBlobFile(latestSrt) : null;
-      const srtContent = srtFile ? await srtFile.text() : null;
+      const srtContent = srtFile ? cleanWatermarks(await srtFile.text()) : null;
 
       onSendToCreate({
         contentName: selectedFolder,

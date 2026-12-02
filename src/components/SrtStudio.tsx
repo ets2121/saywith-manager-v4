@@ -107,6 +107,8 @@ export function SrtStudio({
   const [isPlayingSim, setIsPlayingSim] = useState(false);
   const [simCurrentTime, setSimCurrentTime] = useState(0);
   const simIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const simStartTimeRef = useRef<number>(0);
+  const activeCueItemRef = useRef<HTMLDivElement | null>(null);
 
   // Parse cues from currentSrt
   const cues = useMemo(() => {
@@ -117,6 +119,27 @@ export function SrtStudio({
   const validation = useMemo(() => {
     return validateSrt(currentSrt);
   }, [currentSrt]);
+
+  // Active cue at current simulation / scrubber time
+  const activePreviewCue = useMemo(() => {
+    if (cues.length === 0) return null;
+    return cues.find((c) => simCurrentTime >= c.start && simCurrentTime <= c.end) || null;
+  }, [cues, simCurrentTime]);
+
+  // Keep simulation time within range if SRT changes
+  useEffect(() => {
+    if (simCurrentTime > validation.totalDurationSeconds + 1) {
+      setIsPlayingSim(false);
+      setSimCurrentTime(0);
+    }
+  }, [validation.totalDurationSeconds, simCurrentTime]);
+
+  // Auto-scroll active cue into view inside the cue list container during playback
+  useEffect(() => {
+    if (isPlayingSim && activePreviewCue && activeCueItemRef.current) {
+      activeCueItemRef.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [isPlayingSim, activePreviewCue?.id]);
 
   // Filtered cues for search
   const filteredCues = useMemo(() => {
@@ -134,16 +157,16 @@ export function SrtStudio({
   // Handle Playback simulation
   useEffect(() => {
     if (isPlayingSim) {
-      const startTime = Date.now() - simCurrentTime * 1000;
+      simStartTimeRef.current = Date.now() - simCurrentTime * 1000;
       simIntervalRef.current = setInterval(() => {
-        const elapsed = (Date.now() - startTime) / 1000;
+        const elapsed = (Date.now() - simStartTimeRef.current) / 1000;
         if (elapsed > validation.totalDurationSeconds + 2) {
           setIsPlayingSim(false);
           setSimCurrentTime(0);
         } else {
           setSimCurrentTime(elapsed);
         }
-      }, 100);
+      }, 60);
     } else {
       if (simIntervalRef.current) clearInterval(simIntervalRef.current);
     }
@@ -153,12 +176,18 @@ export function SrtStudio({
     };
   }, [isPlayingSim, validation.totalDurationSeconds]);
 
+  const seekSimulation = (timeSec: number) => {
+    const clamped = Math.max(0, timeSec);
+    simStartTimeRef.current = Date.now() - clamped * 1000;
+    setSimCurrentTime(clamped);
+  };
+
   const toggleSimulation = () => {
     if (isPlayingSim) {
       setIsPlayingSim(false);
     } else {
       if (simCurrentTime >= validation.totalDurationSeconds) {
-        setSimCurrentTime(0);
+        seekSimulation(0);
       }
       setIsPlayingSim(true);
     }
@@ -189,7 +218,10 @@ export function SrtStudio({
   const handleCleanWatermarks = () => {
     const cleaned = cleanWatermarks(currentSrt);
     onSrtChange(cleaned);
-    toast({ title: "Watermarks Cleaned", description: 'Replaced TurboScribe messages with "made by SayWith".' });
+    toast({
+      title: "Watermarks Cleaned",
+      description: 'Cleaned TurboScribe ("made by SayWith") and removed UniScribe notices.',
+    });
   };
 
   // Copy to clipboard
@@ -490,30 +522,89 @@ export function SrtStudio({
 
           {/* TAB 1: LIVE PREVIEW & TIMELINE */}
           <TabsContent value="preview" className="mt-4 space-y-3">
-            {/* Live simulation banner */}
-            <div className="flex items-center justify-between bg-background/80 p-2.5 rounded-lg border border-border">
-              <div className="flex items-center gap-3">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={toggleSimulation}
-                  className="h-8 px-3 gap-1.5 text-xs font-semibold"
-                >
-                  {isPlayingSim ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}
-                  {isPlayingSim ? "Pause Simulation" : "Play Preview Simulation"}
-                </Button>
-                <div className="text-xs font-mono text-muted-foreground">
-                  Time: <span className="text-foreground font-semibold">{secondsToTime(simCurrentTime)}</span> /{" "}
-                  {secondsToTime(validation.totalDurationSeconds)}
+            {/* Live simulation controls + scrubber */}
+            <div className="bg-background/80 p-2.5 rounded-lg border border-border space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={toggleSimulation}
+                    disabled={cues.length === 0}
+                    className="h-8 px-3 gap-1.5 text-xs font-semibold"
+                  >
+                    {isPlayingSim ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}
+                    {isPlayingSim ? "Pause Simulation" : "Play Preview Simulation"}
+                  </Button>
+                  {simCurrentTime > 0 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setIsPlayingSim(false);
+                        setSimCurrentTime(0);
+                      }}
+                      className="h-8 px-2 text-xs text-muted-foreground"
+                    >
+                      Reset
+                    </Button>
+                  )}
+                  <div className="text-xs font-mono text-muted-foreground ml-1">
+                    Time: <span className="text-foreground font-semibold">{secondsToTime(simCurrentTime)}</span> /{" "}
+                    {secondsToTime(validation.totalDurationSeconds)}
+                  </div>
                 </div>
+
+                {/* Active cue status */}
+                {isPlayingSim ? (
+                  <Badge className="bg-primary/20 text-primary border border-primary/40 animate-pulse text-xs">
+                    Active Playback
+                  </Badge>
+                ) : activePreviewCue ? (
+                  <Badge variant="outline" className="text-xs font-mono border-primary/40 text-primary">
+                    Cue #{activePreviewCue.index}
+                  </Badge>
+                ) : null}
               </div>
 
-              {/* Active cue banner */}
-              {isPlayingSim && (
-                <Badge className="bg-primary/20 text-primary border border-primary/40 animate-pulse text-xs">
-                  Active Playback
-                </Badge>
+              {cues.length > 0 && validation.totalDurationSeconds > 0 && (
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(validation.totalDurationSeconds, 0.1)}
+                  step={0.05}
+                  value={Math.min(simCurrentTime, Math.max(validation.totalDurationSeconds, 0.1))}
+                  onChange={(e) => seekSimulation(parseFloat(e.target.value) || 0)}
+                  aria-label="Subtitle simulation timeline"
+                  className="w-full h-1.5 accent-primary cursor-pointer"
+                />
+              )}
+            </div>
+
+            {/* Live Subtitle Stage */}
+            <div className="rounded-lg border border-border bg-black/90 px-4 py-5 min-h-[88px] flex flex-col items-center justify-center text-center shadow-inner">
+              {cues.length === 0 ? (
+                <span className="text-xs text-muted-foreground">
+                  No valid subtitle cues loaded. Upload an SRT or edit cues to preview.
+                </span>
+              ) : activePreviewCue ? (
+                <div className="space-y-1 max-w-full">
+                  <p className="text-base sm:text-lg font-semibold text-white leading-snug whitespace-pre-wrap break-words">
+                    {activePreviewCue.text}
+                  </p>
+                  <p className="text-[11px] font-mono text-primary/90">
+                    Cue #{activePreviewCue.index} &bull; {secondsToTime(activePreviewCue.start)} &rarr;{" "}
+                    {secondsToTime(activePreviewCue.end)}
+                  </p>
+                </div>
+              ) : (
+                <span className="text-xs text-zinc-400 italic">
+                  {isPlayingSim || simCurrentTime > 0
+                    ? `(No active subtitle dialogue at ${secondsToTime(simCurrentTime)})`
+                    : "Click Play Preview Simulation or click any cue below to preview live subtitles."}
+                </span>
               )}
             </div>
 
@@ -527,13 +618,26 @@ export function SrtStudio({
               ) : (
                 <div className="max-h-80 overflow-y-auto divide-y divide-border/40 p-2 space-y-1">
                   {cues.map((cue) => {
-                    const isActive = isPlayingSim && simCurrentTime >= cue.start && simCurrentTime <= cue.end;
+                    const isActive =
+                      (isPlayingSim || simCurrentTime > 0) &&
+                      simCurrentTime >= cue.start &&
+                      simCurrentTime <= cue.end;
                     const duration = (cue.end - cue.start).toFixed(1);
 
                     return (
                       <div
                         key={cue.id}
-                        className={`p-2.5 rounded-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                        ref={isActive ? activeCueItemRef : undefined}
+                        onClick={() => seekSimulation(cue.start + 0.01)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            seekSimulation(cue.start + 0.01);
+                          }
+                        }}
+                        className={`p-2.5 rounded-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer ${
                           isActive
                             ? "bg-primary/20 border border-primary text-foreground shadow-md"
                             : "hover:bg-muted/40 text-foreground/90"
@@ -564,7 +668,8 @@ export function SrtStudio({
                             variant="ghost"
                             size="sm"
                             className="h-6 px-2 text-[11px]"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setActiveTab("visual");
                               handleStartEditCue(cue);
                             }}
