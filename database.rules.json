@@ -1,0 +1,131 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "Saywith": {
+      ".read": "auth != null && auth.token.admin === true",
+      ".indexOn": ["createdAt", "updatedAt", "storageProvider", "enabled"],
+      "$id": {
+        ".read": "(auth != null && auth.token.admin === true) || data.child('enabled').val() === true",
+        ".write": "auth != null && auth.token.admin === true",
+        ".validate": "newData.hasChildren(['name', 'template', 'enabled', 'mute'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200"
+        },
+        "template": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+        },
+        "enabled": {
+          ".validate": "newData.isBoolean()"
+        },
+        "mute": {
+          ".validate": "newData.isBoolean()"
+        },
+        "mediaUrl": {
+          ".validate": "newData.isString() && newData.val().length <= 2048"
+        },
+        "audioUrl": {
+          ".validate": "newData.isString() && newData.val().length <= 2048"
+        },
+        "srtContent": {
+          ".validate": "newData.isString() && newData.val().length <= 500000"
+        },
+        "storageProvider": {
+          ".validate": "newData.isString() && newData.val().matches(/^(firebase|github|r2|local)$/)"
+        },
+        "R2mediaPath": {
+          ".validate": "newData.isString() && newData.val().length <= 500"
+        },
+        "R2audioPath": {
+          ".validate": "newData.isString() && newData.val().length <= 500"
+        },
+        "R2mediaEXP": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
+        "R2audioEXP": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
+        "titleFont": {
+          ".validate": "newData.isString() && newData.val().length <= 100"
+        },
+        "titleSize": {
+          ".validate": "(newData.isString() && newData.val().length <= 32) || newData.isNumber()"
+        },
+        "titleColor": {
+          ".validate": "newData.isString() && newData.val().length <= 32"
+        },
+        "subtitleFont": {
+          ".validate": "newData.isString() && newData.val().length <= 100"
+        },
+        "subtitleSize": {
+          ".validate": "(newData.isString() && newData.val().length <= 32) || newData.isNumber()"
+        },
+        "subtitleColor": {
+          ".validate": "newData.isString() && newData.val().length <= 32"
+        },
+        "subtitleMaxWords": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 50"
+        },
+        "fontConfig": {
+          "titleFont": { ".validate": "newData.isString() && newData.val().length <= 100" },
+          "titleSize": { ".validate": "(newData.isString() && newData.val().length <= 32) || newData.isNumber()" },
+          "titleColor": { ".validate": "newData.isString() && newData.val().length <= 32" },
+          "subtitleFont": { ".validate": "newData.isString() && newData.val().length <= 100" },
+          "subtitleSize": { ".validate": "(newData.isString() && newData.val().length <= 32) || newData.isNumber()" },
+          "subtitleColor": { ".validate": "newData.isString() && newData.val().length <= 32" },
+          "subtitleMaxWords": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 50" },
+          "$other": { ".validate": false }
+        },
+        "createdAt": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
+        "updatedAt": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+
+    "ManagerTools": {
+      ".read": "auth != null && auth.token.admin === true",
+      "$toolId": {
+        ".write": "auth != null && auth.token.admin === true",
+        ".validate": "newData.hasChildren(['name', 'content', 'pinned', 'createdAt', 'updatedAt'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200"
+        },
+        "content": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 10000"
+        },
+        "category": {
+          ".validate": "newData.isString() && newData.val().length <= 100"
+        },
+        "pinned": {
+          ".validate": "newData.isBoolean()"
+        },
+        "createdAt": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
+        "updatedAt": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+
+    "template_defaults": {
+      ".read": "auth != null && auth.token.admin === true",
+      ".write": false
+    },
+
+    "template_defaults_meta": {
+      ".read": "auth != null && auth.token.admin === true",
+      ".write": false
+    }
+  }
+}
