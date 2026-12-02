@@ -37,6 +37,7 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState("create");
   const [selectedQrId, setSelectedQrId] = useState("");
   const [selectedQrUrl, setSelectedQrUrl] = useState("");
+  const [selectedQrContentName, setSelectedQrContentName] = useState("");
   const [urlSettingsOpen, setUrlSettingsOpen] = useState(false);
   const [rootPathSettingsOpen, setRootPathSettingsOpen] = useState(false);
   const [createPrefill, setCreatePrefill] = useState<FactoryTransferPayload | null>(null);
@@ -75,10 +76,11 @@ export default function Home() {
     }
   };
 
-  const handleOpenQrForId = (id: string) => {
+  const handleOpenQrForId = (id: string, contentName?: string) => {
     const fullUrl = buildUrl(id);
     setSelectedQrId(id);
     setSelectedQrUrl(fullUrl);
+    setSelectedQrContentName(contentName || "");
     setActiveTab("qr");
   };
 
@@ -284,7 +286,7 @@ export default function Home() {
           </TabsContent>
 
           <TabsContent value="qr" className="mt-6">
-            <QrArtStudio qrId={selectedQrUrl} id={selectedQrId} />
+            <QrArtStudio qrId={selectedQrUrl} id={selectedQrId} contentName={selectedQrContentName} />
           </TabsContent>
 
           <TabsContent value="tools" className="mt-6">

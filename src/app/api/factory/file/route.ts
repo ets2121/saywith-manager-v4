@@ -59,6 +59,7 @@ export async function POST(req: NextRequest) {
     const folder = (formData.get("folder") as string) || "";
     const contentName = (formData.get("contentName") as string) || folder;
     const rawRole = (formData.get("role") as string) || "";
+    const variantName = (formData.get("variantName") as string) || "";
     const replaceExisting = formData.get("replaceExisting") !== "false";
     const file = formData.get("file") as File | null;
 
@@ -69,20 +70,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const targetDir = resolveFolderInsideRoot(rootPath, folder);
-    await fs.promises.mkdir(targetDir, { recursive: true });
+    const folderDir = resolveFolderInsideRoot(rootPath, folder);
+    await fs.promises.mkdir(folderDir, { recursive: true });
 
     const detectedRole: FactoryAssetRole =
-      rawRole === "video" || rawRole === "audio" || rawRole === "image" || rawRole === "srt"
+      rawRole === "video" ||
+      rawRole === "audio" ||
+      rawRole === "image" ||
+      rawRole === "srt" ||
+      rawRole === "qr"
         ? rawRole
         : classifyFileKind(file.name);
+
+    const targetDir = detectedRole === "qr" ? path.join(folderDir, "QR") : folderDir;
+    if (detectedRole === "qr") {
+      await fs.promises.mkdir(targetDir, { recursive: true });
+    }
 
     const targetFileName = buildCanonicalRoleFileName(
       contentName,
       detectedRole,
-      file.name
+      file.name,
+      variantName
     );
     const finalPath = path.join(targetDir, targetFileName);
+    const relativeName = detectedRole === "qr" ? `QR/${targetFileName}` : targetFileName;
 
     // 1. Write atomically to temp file first so old assets stay safe if write fails
     tempPath = path.join(targetDir, `.__tmp_${Date.now()}_${targetFileName}`);
@@ -98,9 +110,9 @@ export async function POST(req: NextRequest) {
     await fs.promises.rename(tempPath, finalPath);
     tempPath = "";
 
-    // 3. Remove any other old file of the same role inside the folder
+    // 3. Remove any other old file of the same role inside the folder (keep multiple QR designs intact)
     const removedFiles: string[] = [];
-    if (replaceExisting && detectedRole !== "other") {
+    if (replaceExisting && detectedRole !== "other" && detectedRole !== "qr") {
       const existing = await fs.promises.readdir(targetDir, { withFileTypes: true });
       for (const entry of existing) {
         if (!entry.isFile()) continue;
@@ -116,7 +128,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       savedFile: {
-        name: targetFileName,
+        name: relativeName,
+        displayName: targetFileName,
+        subFolder: detectedRole === "qr" ? "QR" : undefined,
         fullPath: finalPath,
         size: finalStat.size,
         kind: detectedRole,

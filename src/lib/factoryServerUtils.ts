@@ -3,12 +3,13 @@ import fs from "fs";
 import os from "os";
 import mime from "mime-types";
 
-export type FactoryAssetRole = "video" | "audio" | "image" | "srt" | "other";
+export type FactoryAssetRole = "video" | "audio" | "image" | "srt" | "qr" | "other";
 
 const VIDEO_EXT = new Set([".mp4", ".mov", ".avi", ".webm", ".mkv", ".m4v", ".3gp", ".wmv", ".flv"]);
 const AUDIO_EXT = new Set([".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac", ".wma", ".opus"]);
 const IMAGE_EXT = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".svg", ".avif"]);
 const SRT_EXT = new Set([".srt", ".txt", ".vtt"]);
+const QR_EXT = new Set([".png", ".svg", ".webp", ".jpg", ".jpeg", ".zip"]);
 
 export function getSuggestedDefaultRootPath(): string {
   return path.join(os.homedir(), "Desktop", "SayWith_Projects");
@@ -58,11 +59,15 @@ export function resolveFileInsideFolder(
   fileName: string
 ): string {
   const folderDir = resolveFolderInsideRoot(rootPath, folderName);
-  const base = path.basename(fileName);
-  if (!base || base !== fileName || base === "." || base === "..") {
+  const cleanedRel = (fileName || "").replace(/\\/g, "/").replace(/^\/+/, "");
+  if (!cleanedRel || cleanedRel === "." || cleanedRel === ".." || cleanedRel.includes("\0")) {
     throw new Error("Invalid filename.");
   }
-  const resolved = path.resolve(folderDir, base);
+  const parts = cleanedRel.split("/").filter(Boolean);
+  if (parts.length === 0 || parts.length > 2 || parts.some((p) => p === "." || p === "..")) {
+    throw new Error("Invalid filename.");
+  }
+  const resolved = path.resolve(folderDir, ...parts);
   const rel = path.relative(folderDir, resolved);
   if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
     throw new Error("Access denied: invalid file path.");
@@ -70,7 +75,22 @@ export function resolveFileInsideFolder(
   return resolved;
 }
 
+export function isLikelyQrFileName(fileName: string): boolean {
+  const normalized = (fileName || "").replace(/\\/g, "/");
+  const ext = path.extname(normalized).toLowerCase();
+  if (!QR_EXT.has(ext)) return false;
+  if (normalized.toLowerCase().startsWith("qr/")) return true;
+  const base = path.basename(normalized, ext).toLowerCase();
+  return (
+    /(^|[_-])qr([_-]|$)/i.test(base) ||
+    base.includes("saywithqr") ||
+    base.endsWith("_qr") ||
+    base.startsWith("qr_")
+  );
+}
+
 export function classifyFileKind(fileName: string): FactoryAssetRole {
+  if (isLikelyQrFileName(fileName)) return "qr";
   const ext = path.extname(fileName).toLowerCase();
   if (VIDEO_EXT.has(ext)) return "video";
   if (AUDIO_EXT.has(ext)) return "audio";
@@ -82,7 +102,8 @@ export function classifyFileKind(fileName: string): FactoryAssetRole {
 export function buildCanonicalRoleFileName(
   contentName: string,
   role: FactoryAssetRole,
-  originalFileName: string
+  originalFileName: string,
+  variantName?: string
 ): string {
   const safeBase = sanitizeNameForFs(contentName);
   let ext = path.extname(originalFileName).toLowerCase();
@@ -90,6 +111,7 @@ export function buildCanonicalRoleFileName(
   if (role === "video" && !ext) ext = ".mp4";
   if (role === "audio" && !ext) ext = ".mp3";
   if (role === "image" && !ext) ext = ".jpg";
+  if (role === "qr" && !ext) ext = ".png";
   if (role === "srt") ext = ext === ".txt" ? ".srt" : ext || ".srt";
 
   switch (role) {
@@ -99,6 +121,16 @@ export function buildCanonicalRoleFileName(
       return `${safeBase}_audio${ext}`;
     case "image":
       return `${safeBase}_image${ext}`;
+    case "qr": {
+      const cleanVariant = (variantName || "")
+        .trim()
+        .replace(/[^a-z0-9_-]+/gi, "_")
+        .replace(/^_+|_+$/g, "");
+      if (cleanVariant) {
+        return `${safeBase}_qr_${cleanVariant}${ext}`;
+      }
+      return `${safeBase}_qr${ext}`;
+    }
     case "srt":
       return `${safeBase}${ext}`;
     default:

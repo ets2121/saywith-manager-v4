@@ -42,7 +42,10 @@ import {
   Pilcrow,
   CheckCircle2,
   RefreshCw,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
+import { isVideoFile } from "@/lib/clientMediaTrimmer";
 
 function ListOrderedIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
@@ -74,6 +77,10 @@ export interface SrtStudioProps {
   onSrtChange: (newSrt: string) => void;
   title?: string;
   description?: string;
+  audioFile?: File | null;
+  audioUrl?: string | null;
+  mediaFile?: File | null;
+  mediaUrl?: string | null;
 }
 
 export function SrtStudio({
@@ -82,6 +89,10 @@ export function SrtStudio({
   onSrtChange,
   title = "Subtitles (SRT) Preview & Studio",
   description = "Preview, edit individual subtitle cues, shift timings, or edit raw SRT text.",
+  audioFile = null,
+  audioUrl = null,
+  mediaFile = null,
+  mediaUrl = null,
 }: SrtStudioProps) {
   const { toast } = useToast();
 
@@ -103,12 +114,38 @@ export function SrtStudio({
   const [editEndTime, setEditEndTime] = useState("");
   const [editText, setEditText] = useState("");
 
-  // Live playback simulation
+  // Live playback simulation (with synced audio/video sound when available)
   const [isPlayingSim, setIsPlayingSim] = useState(false);
   const [simCurrentTime, setSimCurrentTime] = useState(0);
+  const [isSimMuted, setIsSimMuted] = useState(false);
+  const [simAudioDuration, setSimAudioDuration] = useState(0);
+  const [simSoundUrl, setSimSoundUrl] = useState<string | null>(null);
   const simIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const simStartTimeRef = useRef<number>(0);
+  const simMediaRef = useRef<HTMLVideoElement | null>(null);
   const activeCueItemRef = useRef<HTMLDivElement | null>(null);
+
+  // Resolve playable audio source: uploaded audio -> uploaded video -> remote audioUrl -> remote videoUrl
+  useEffect(() => {
+    const playableFile = audioFile || (mediaFile && isVideoFile(mediaFile) ? mediaFile : null);
+    if (playableFile) {
+      const objUrl = URL.createObjectURL(playableFile);
+      setSimSoundUrl(objUrl);
+      setSimAudioDuration(0);
+      return () => URL.revokeObjectURL(objUrl);
+    }
+
+    const isRemoteVideo = mediaUrl && /\.(mp4|mov|webm|mkv|avi)$/i.test(mediaUrl);
+    const resolvedRemote =
+      audioUrl && audioUrl !== "/default-audio.mp3"
+        ? audioUrl
+        : isRemoteVideo
+        ? mediaUrl
+        : audioUrl || null;
+
+    setSimSoundUrl(resolvedRemote || null);
+    setSimAudioDuration(0);
+  }, [audioFile, audioUrl, mediaFile, mediaUrl]);
 
   // Parse cues from currentSrt
   const cues = useMemo(() => {
@@ -120,6 +157,8 @@ export function SrtStudio({
     return validateSrt(currentSrt);
   }, [currentSrt]);
 
+  const effectiveSimDuration = Math.max(validation.totalDurationSeconds, simAudioDuration, 0);
+
   // Active cue at current simulation / scrubber time
   const activePreviewCue = useMemo(() => {
     if (cues.length === 0) return null;
@@ -128,11 +167,15 @@ export function SrtStudio({
 
   // Keep simulation time within range if SRT changes
   useEffect(() => {
-    if (simCurrentTime > validation.totalDurationSeconds + 1) {
+    if (effectiveSimDuration > 0 && simCurrentTime > effectiveSimDuration + 2) {
       setIsPlayingSim(false);
       setSimCurrentTime(0);
+      if (simMediaRef.current) {
+        simMediaRef.current.pause();
+        simMediaRef.current.currentTime = 0;
+      }
     }
-  }, [validation.totalDurationSeconds, simCurrentTime]);
+  }, [effectiveSimDuration, simCurrentTime]);
 
   // Auto-scroll active cue into view inside the cue list container during playback
   useEffect(() => {
@@ -154,39 +197,68 @@ export function SrtStudio({
     );
   }, [cues, searchQuery]);
 
-  // Handle Playback simulation
+  // Handle Playback simulation (driven by real audio/video element when present, or timer fallback)
   useEffect(() => {
-    if (isPlayingSim) {
-      simStartTimeRef.current = Date.now() - simCurrentTime * 1000;
-      simIntervalRef.current = setInterval(() => {
-        const elapsed = (Date.now() - simStartTimeRef.current) / 1000;
-        if (elapsed > validation.totalDurationSeconds + 2) {
-          setIsPlayingSim(false);
-          setSimCurrentTime(0);
-        } else {
-          setSimCurrentTime(elapsed);
-        }
-      }, 60);
-    } else {
+    if (!isPlayingSim) {
       if (simIntervalRef.current) clearInterval(simIntervalRef.current);
+      if (simMediaRef.current && !simMediaRef.current.paused) {
+        simMediaRef.current.pause();
+      }
+      return;
     }
+
+    if (simSoundUrl && simMediaRef.current) {
+      const mediaEl = simMediaRef.current;
+      if (Math.abs(mediaEl.currentTime - simCurrentTime) > 0.25) {
+        mediaEl.currentTime = simCurrentTime;
+      }
+      mediaEl.play().catch(() => {});
+
+      let rafId = 0;
+      const tickAudio = () => {
+        if (simMediaRef.current && !simMediaRef.current.paused) {
+          setSimCurrentTime(simMediaRef.current.currentTime);
+        }
+        rafId = requestAnimationFrame(tickAudio);
+      };
+      rafId = requestAnimationFrame(tickAudio);
+
+      return () => {
+        cancelAnimationFrame(rafId);
+      };
+    }
+
+    simStartTimeRef.current = Date.now() - simCurrentTime * 1000;
+    simIntervalRef.current = setInterval(() => {
+      const elapsed = (Date.now() - simStartTimeRef.current) / 1000;
+      if (elapsed > effectiveSimDuration + 2) {
+        setIsPlayingSim(false);
+        setSimCurrentTime(0);
+      } else {
+        setSimCurrentTime(elapsed);
+      }
+    }, 60);
 
     return () => {
       if (simIntervalRef.current) clearInterval(simIntervalRef.current);
     };
-  }, [isPlayingSim, validation.totalDurationSeconds]);
+  }, [isPlayingSim, simSoundUrl, effectiveSimDuration]);
 
   const seekSimulation = (timeSec: number) => {
     const clamped = Math.max(0, timeSec);
     simStartTimeRef.current = Date.now() - clamped * 1000;
+    if (simMediaRef.current && simSoundUrl) {
+      simMediaRef.current.currentTime = clamped;
+    }
     setSimCurrentTime(clamped);
   };
 
   const toggleSimulation = () => {
     if (isPlayingSim) {
+      if (simMediaRef.current) simMediaRef.current.pause();
       setIsPlayingSim(false);
     } else {
-      if (simCurrentTime >= validation.totalDurationSeconds) {
+      if (simCurrentTime >= effectiveSimDuration && effectiveSimDuration > 0) {
         seekSimulation(0);
       }
       setIsPlayingSim(true);
@@ -522,21 +594,51 @@ export function SrtStudio({
 
           {/* TAB 1: LIVE PREVIEW & TIMELINE */}
           <TabsContent value="preview" className="mt-4 space-y-3">
+            {simSoundUrl && (
+              <video
+                ref={simMediaRef}
+                src={simSoundUrl}
+                muted={isSimMuted}
+                playsInline
+                preload="auto"
+                onLoadedMetadata={(e) => {
+                  const d = e.currentTarget.duration;
+                  if (Number.isFinite(d) && d > 0) setSimAudioDuration(d);
+                }}
+                onEnded={() => {
+                  setIsPlayingSim(false);
+                }}
+                className="hidden"
+              />
+            )}
+
             {/* Live simulation controls + scrubber */}
             <div className="bg-background/80 p-2.5 rounded-lg border border-border space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
                     onClick={toggleSimulation}
-                    disabled={cues.length === 0}
+                    disabled={cues.length === 0 && !simSoundUrl}
                     className="h-8 px-3 gap-1.5 text-xs font-semibold"
                   >
                     {isPlayingSim ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}
                     {isPlayingSim ? "Pause Simulation" : "Play Preview Simulation"}
                   </Button>
+                  {simSoundUrl && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setIsSimMuted((m) => !m)}
+                      title={isSimMuted ? "Unmute simulation sound" : "Mute simulation sound"}
+                      className="h-8 w-8 text-muted-foreground"
+                    >
+                      {isSimMuted ? <VolumeX className="h-3.5 w-3.5 text-destructive" /> : <Volume2 className="h-3.5 w-3.5 text-primary" />}
+                    </Button>
+                  )}
                   {simCurrentTime > 0 && (
                     <Button
                       type="button"
@@ -544,7 +646,7 @@ export function SrtStudio({
                       size="sm"
                       onClick={() => {
                         setIsPlayingSim(false);
-                        setSimCurrentTime(0);
+                        seekSimulation(0);
                       }}
                       className="h-8 px-2 text-xs text-muted-foreground"
                     >
@@ -553,29 +655,34 @@ export function SrtStudio({
                   )}
                   <div className="text-xs font-mono text-muted-foreground ml-1">
                     Time: <span className="text-foreground font-semibold">{secondsToTime(simCurrentTime)}</span> /{" "}
-                    {secondsToTime(validation.totalDurationSeconds)}
+                    {secondsToTime(effectiveSimDuration)}
                   </div>
                 </div>
 
-                {/* Active cue status */}
-                {isPlayingSim ? (
-                  <Badge className="bg-primary/20 text-primary border border-primary/40 animate-pulse text-xs">
-                    Active Playback
+                {/* Active cue / sound status */}
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="outline" className="text-[10px] font-mono">
+                    {simSoundUrl ? (isSimMuted ? "Audio Muted" : "With Audio") : "Silent Timer"}
                   </Badge>
-                ) : activePreviewCue ? (
-                  <Badge variant="outline" className="text-xs font-mono border-primary/40 text-primary">
-                    Cue #{activePreviewCue.index}
-                  </Badge>
-                ) : null}
+                  {isPlayingSim ? (
+                    <Badge className="bg-primary/20 text-primary border border-primary/40 animate-pulse text-xs">
+                      Active Playback
+                    </Badge>
+                  ) : activePreviewCue ? (
+                    <Badge variant="outline" className="text-xs font-mono border-primary/40 text-primary">
+                      Cue #{activePreviewCue.index}
+                    </Badge>
+                  ) : null}
+                </div>
               </div>
 
-              {cues.length > 0 && validation.totalDurationSeconds > 0 && (
+              {(cues.length > 0 || simSoundUrl) && effectiveSimDuration > 0 && (
                 <input
                   type="range"
                   min={0}
-                  max={Math.max(validation.totalDurationSeconds, 0.1)}
+                  max={Math.max(effectiveSimDuration, 0.1)}
                   step={0.05}
-                  value={Math.min(simCurrentTime, Math.max(validation.totalDurationSeconds, 0.1))}
+                  value={Math.min(simCurrentTime, Math.max(effectiveSimDuration, 0.1))}
                   onChange={(e) => seekSimulation(parseFloat(e.target.value) || 0)}
                   aria-label="Subtitle simulation timeline"
                   className="w-full h-1.5 accent-primary cursor-pointer"

@@ -7,6 +7,7 @@ import {
   resolveFolderInsideRoot,
   resolveFileInsideFolder,
   classifyFileKind,
+  buildCanonicalRoleFileName,
   lookupMimeType,
 } from "@/lib/factoryServerUtils";
 
@@ -60,19 +61,44 @@ export async function GET(req: NextRequest) {
       const files = [];
 
       for (const entry of dirents) {
-        if (!entry.isFile() || entry.name.startsWith(".__tmp_")) continue;
-        const full = path.join(targetFolder, entry.name);
-        const stat = await fs.promises.stat(full);
-        files.push({
-          name: entry.name,
-          fullPath: full,
-          size: stat.size,
-          kind: classifyFileKind(entry.name),
-          mimeType: lookupMimeType(entry.name),
-          ext: path.extname(entry.name).toLowerCase(),
-          updatedAtMs: stat.mtimeMs,
-          createdAtMs: stat.birthtimeMs || stat.mtimeMs,
-        });
+        if (entry.isFile() && !entry.name.startsWith(".__tmp_")) {
+          const full = path.join(targetFolder, entry.name);
+          const stat = await fs.promises.stat(full);
+          files.push({
+            name: entry.name,
+            displayName: entry.name,
+            fullPath: full,
+            size: stat.size,
+            kind: classifyFileKind(entry.name),
+            inQrFolder: false,
+            mimeType: lookupMimeType(entry.name),
+            ext: path.extname(entry.name).toLowerCase(),
+            updatedAtMs: stat.mtimeMs,
+            createdAtMs: stat.birthtimeMs || stat.mtimeMs,
+          });
+        } else if (entry.isDirectory() && entry.name.toLowerCase() === "qr") {
+          const qrDir = path.join(targetFolder, entry.name);
+          const qrEntries = await fs.promises.readdir(qrDir, { withFileTypes: true });
+          for (const qEntry of qrEntries) {
+            if (!qEntry.isFile() || qEntry.name.startsWith(".__tmp_")) continue;
+            const full = path.join(qrDir, qEntry.name);
+            const stat = await fs.promises.stat(full);
+            const relName = `${entry.name}/${qEntry.name}`;
+            files.push({
+              name: relName,
+              displayName: qEntry.name,
+              subFolder: entry.name,
+              fullPath: full,
+              size: stat.size,
+              kind: "qr",
+              inQrFolder: true,
+              mimeType: lookupMimeType(qEntry.name),
+              ext: path.extname(qEntry.name).toLowerCase(),
+              updatedAtMs: stat.mtimeMs,
+              createdAtMs: stat.birthtimeMs || stat.mtimeMs,
+            });
+          }
+        }
       }
 
       files.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
@@ -97,14 +123,28 @@ export async function GET(req: NextRequest) {
       let fileCount = 0;
       let totalBytes = 0;
       let latestFileMtime = stat.mtimeMs;
+      let qrCount = 0;
       try {
         const children = await fs.promises.readdir(folderPath, { withFileTypes: true });
         for (const child of children) {
           if (child.isFile() && !child.name.startsWith(".__tmp_")) {
             fileCount++;
+            if (classifyFileKind(child.name) === "qr") qrCount++;
             const cStat = await fs.promises.stat(path.join(folderPath, child.name));
             totalBytes += cStat.size;
             if (cStat.mtimeMs > latestFileMtime) latestFileMtime = cStat.mtimeMs;
+          } else if (child.isDirectory() && child.name.toLowerCase() === "qr") {
+            const qrChildren = await fs.promises.readdir(path.join(folderPath, child.name), {
+              withFileTypes: true,
+            });
+            for (const qChild of qrChildren) {
+              if (!qChild.isFile() || qChild.name.startsWith(".__tmp_")) continue;
+              fileCount++;
+              qrCount++;
+              const qStat = await fs.promises.stat(path.join(folderPath, child.name, qChild.name));
+              totalBytes += qStat.size;
+              if (qStat.mtimeMs > latestFileMtime) latestFileMtime = qStat.mtimeMs;
+            }
           }
         }
       } catch {}
@@ -113,6 +153,7 @@ export async function GET(req: NextRequest) {
         name: entry.name,
         fullPath: folderPath,
         fileCount,
+        qrCount,
         totalBytes,
         updatedAtMs: latestFileMtime,
         createdAtMs: stat.birthtimeMs || stat.mtimeMs,
@@ -137,7 +178,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const { rootPath, folderName } = body;
+    const { rootPath, folderName, action } = body;
 
     if (!rootPath) {
       return NextResponse.json({ error: "Default Root Path is required." }, { status: 400 });
@@ -145,6 +186,51 @@ export async function POST(req: NextRequest) {
 
     const rootDir = resolveRootDir(rootPath);
     await fs.promises.mkdir(rootDir, { recursive: true });
+
+    if (action === "organize-qr" && folderName) {
+      const targetFolder = resolveFolderInsideRoot(rootDir, folderName);
+      if (!fs.existsSync(targetFolder)) {
+        return NextResponse.json({ error: "Folder does not exist." }, { status: 404 });
+      }
+      const qrDir = path.join(targetFolder, "QR");
+      await fs.promises.mkdir(qrDir, { recursive: true });
+
+      const movedFiles: Array<{ from: string; to: string }> = [];
+      const entries = await fs.promises.readdir(targetFolder, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isFile() || entry.name.startsWith(".__tmp_")) continue;
+        if (classifyFileKind(entry.name) !== "qr") continue;
+
+        const ext = path.extname(entry.name).toLowerCase();
+        const baseWithoutExt = path.basename(entry.name, ext);
+        const strippedVariant = baseWithoutExt
+          .replace(new RegExp(`^${folderName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[_-]?`, "i"), "")
+          .replace(/^qr[_-]?/i, "");
+        const canonicalName = buildCanonicalRoleFileName(
+          folderName,
+          "qr",
+          entry.name,
+          strippedVariant || baseWithoutExt
+        );
+
+        let destPath = path.join(qrDir, canonicalName);
+        if (fs.existsSync(destPath)) {
+          const stem = path.basename(canonicalName, ext);
+          destPath = path.join(qrDir, `${stem}_${Date.now()}${ext}`);
+        }
+        await fs.promises.rename(path.join(targetFolder, entry.name), destPath);
+        movedFiles.push({
+          from: entry.name,
+          to: `QR/${path.basename(destPath)}`,
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        movedCount: movedFiles.length,
+        movedFiles,
+      });
+    }
 
     if (!folderName) {
       return NextResponse.json({

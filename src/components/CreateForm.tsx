@@ -94,7 +94,7 @@ export function CreateForm({
   onPrefillConsumed,
 }: {
   storageProvider: StorageProvider;
-  onOpenQr?: (id: string) => void;
+  onOpenQr?: (id: string, contentName?: string) => void;
   prefillData?: FactoryTransferPayload | null;
   onPrefillConsumed?: () => void;
 }) {
@@ -183,6 +183,7 @@ export function CreateForm({
   const [uploadStatus, setUploadStatus] = useState<string>("");
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
   const [newId, setNewId] = useState("");
+  const [createdContentName, setCreatedContentName] = useState("");
   const { toast } = useToast();
   const { baseUrl } = useGeneratedBaseUrl();
 
@@ -475,6 +476,8 @@ export function CreateForm({
 
       await set(newSaywithRef, sanitizeForFirebase(dataToSave));
 
+      const submittedFolderOrName = (values.name || selectedFolder || "").trim();
+      setCreatedContentName(submittedFolderOrName);
       setShowSuccessDialog(true);
       copyToClipboard(`${baseUrl}${uniqueId}`);
       form.reset({ name: "", template: "", enabled: false, mute: false });
@@ -501,7 +504,7 @@ export function CreateForm({
   const openQrGenerator = () => {
     setShowSuccessDialog(false);
     if (onOpenQr) {
-      onOpenQr(newId);
+      onOpenQr(newId, createdContentName || undefined);
     } else {
       window.open(`/qr/${newId}`, '_blank');
     }
@@ -723,6 +726,8 @@ export function CreateForm({
                     originalSrt={srtContent}
                     currentSrt={srtContent}
                     onSrtChange={setSrtContent}
+                    audioFile={audioFile}
+                    mediaFile={mediaFile}
                     title="Subtitles Preview & Studio"
                     description="Live cue stream, inline subtitle editor, and batch timing tools."
                   />

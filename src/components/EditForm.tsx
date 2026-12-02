@@ -110,7 +110,7 @@ const uploadWithProgress = (url: string, formData: FormData, onProgress: (pct: n
   });
 };
 
-export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
+export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: string) => void }) {
   const [id, setId] = useState("");
   const [loadedData, setLoadedData] = useState<DbData | null>(null);
   const [mediaFile, setMediaFile] = useState<File | null>(null);
@@ -304,7 +304,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
           return;
         }
       }
-    } catch {}
+    } catch { }
     setId(value);
   };
 
@@ -466,14 +466,14 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
         loadedData.fontConfig ||
         (loadedData.titleFont || loadedData.subtitleFont || loadedData.titleSize || loadedData.subtitleSize || loadedData.titleColor || loadedData.subtitleColor || loadedData.subtitleMaxWords
           ? {
-              ...(loadedData.titleFont ? { titleFont: loadedData.titleFont } : {}),
-              ...(loadedData.titleSize ? { titleSize: loadedData.titleSize } : {}),
-              ...(loadedData.titleColor ? { titleColor: loadedData.titleColor } : {}),
-              ...(loadedData.subtitleFont ? { subtitleFont: loadedData.subtitleFont } : {}),
-              ...(loadedData.subtitleSize ? { subtitleSize: loadedData.subtitleSize } : {}),
-              ...(loadedData.subtitleColor ? { subtitleColor: loadedData.subtitleColor } : {}),
-              ...(typeof loadedData.subtitleMaxWords === "number" ? { subtitleMaxWords: loadedData.subtitleMaxWords } : {}),
-            }
+            ...(loadedData.titleFont ? { titleFont: loadedData.titleFont } : {}),
+            ...(loadedData.titleSize ? { titleSize: loadedData.titleSize } : {}),
+            ...(loadedData.titleColor ? { titleColor: loadedData.titleColor } : {}),
+            ...(loadedData.subtitleFont ? { subtitleFont: loadedData.subtitleFont } : {}),
+            ...(loadedData.subtitleSize ? { subtitleSize: loadedData.subtitleSize } : {}),
+            ...(loadedData.subtitleColor ? { subtitleColor: loadedData.subtitleColor } : {}),
+            ...(typeof loadedData.subtitleMaxWords === "number" ? { subtitleMaxWords: loadedData.subtitleMaxWords } : {}),
+          }
           : null)
       );
 
@@ -717,9 +717,8 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                       return (
                         <div
                           key={entryId}
-                          className={`flex items-center justify-between p-3 rounded-lg border transition-all ${
-                            id === entryId ? "border-primary bg-primary/10" : "border-border bg-background/50 hover:bg-muted/40"
-                          }`}
+                          className={`flex items-center justify-between p-3 rounded-lg border transition-all ${id === entryId ? "border-primary bg-primary/10" : "border-border bg-background/50 hover:bg-muted/40"
+                            }`}
                         >
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             <div className="w-10 h-10 rounded bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border">
@@ -770,7 +769,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => onOpenQr(entryId)}
+                                onClick={() => onOpenQr(entryId, item.name)}
                                 className="h-8 px-2 text-xs gap-1"
                                 title="Open in QR Art Studio"
                               >
@@ -854,7 +853,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                 </div>
               </div>
               {onOpenQr && (
-                <Button variant="outline" size="sm" onClick={() => onOpenQr(id)} className="gap-2">
+                <Button variant="outline" size="sm" onClick={() => onOpenQr(id, loadedData.name)} className="gap-2">
                   <QrCode className="h-4 w-4 text-primary" />
                   Open in QR Studio
                 </Button>
@@ -912,7 +911,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                       sampleSubtitle={
                         srtContent
                           ? srtContent.split(/\r?\n\s*\r?\n/)[0]?.split(/\r?\n/).slice(2).join(" ") ||
-                            "Say it with style, make it unforgettable."
+                          "Say it with style, make it unforgettable."
                           : "Say it with style, make it unforgettable."
                       }
                       fontConfig={fontConfig}
@@ -999,6 +998,10 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string) => void }) {
                     originalSrt={loadedData.srtContent || ""}
                     currentSrt={srtContent}
                     onSrtChange={setSrtContent}
+                    audioFile={audioFile}
+                    audioUrl={!audioFile ? loadedData.audioUrl : null}
+                    mediaFile={mediaFile}
+                    mediaUrl={!mediaFile ? loadedData.mediaUrl : null}
                     title="Subtitles (SRT) Preview & Studio"
                     description="Live cue stream, interactive cue editor, batch timing tools, or raw SRT editing."
                   />

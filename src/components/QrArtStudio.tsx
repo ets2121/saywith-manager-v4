@@ -13,7 +13,7 @@ import { Design, GeneratedQr } from '@/lib/qr-types';
 import QRCode from 'qrcode';
 import { saveAs } from 'file-saver';
 import JSZip from 'jszip';
-import { QrCode, Palette, Download, Trash2, Plus, Settings, Loader2, Image as ImageIcon, Upload, Clipboard, Search } from 'lucide-react';
+import { QrCode, Palette, Download, Trash2, Plus, Settings, Loader2, Image as ImageIcon, Upload, Clipboard, Search, FolderOpen } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LoadingOverlay } from './LoadingOverlay';
 import { Switch } from '@/components/ui/switch';
@@ -23,6 +23,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { ref as dbRef, get } from 'firebase/database';
 import { db } from '@/lib/firebase';
 import { useGeneratedBaseUrl, DEFAULT_GENERATED_BASE_URL } from '@/lib/baseUrlSettings';
+import { useRootPath, joinLocalPath } from '@/lib/rootPathSettings';
 
 const QR_IMG_SIZE = 512;
 const PNG_EXPORT_SIZE = 1024;
@@ -313,13 +314,22 @@ const DesignPreview = ({ design, backgroundImage }: { design: Design; background
   );
 };
 
-export default function QrArtStudio({ qrId, id }: { qrId?: string; id?: string }) {
+export default function QrArtStudio({
+  qrId,
+  id,
+  contentName,
+}: {
+  qrId?: string;
+  id?: string;
+  contentName?: string;
+}) {
   const { baseUrl, buildUrl } = useGeneratedBaseUrl();
+  const { rootPath } = useRootPath();
   const [activeId, setActiveId] = useState(id || '');
   const [content, setContent] = useState(
     qrId || (id ? buildUrl(id) : baseUrl || DEFAULT_GENERATED_BASE_URL)
   );
-  const [qrText, setqrText] = useState('');
+  const [qrText, setqrText] = useState(contentName || '');
   const [designs, setDesigns] = useState<Design[]>([]);
   const [svgTemplates, setSvgTemplates] = useState<string[]>([]);
   const [generatedQrs, setGeneratedQrs] = useState<GeneratedQr[]>([]);
@@ -367,6 +377,42 @@ export default function QrArtStudio({ qrId, id }: { qrId?: string; id?: string }
       setActiveId(id);
     }
   }, [id]);
+
+  useEffect(() => {
+    if (contentName) {
+      setqrText(contentName);
+    }
+  }, [contentName]);
+
+  const targetContentFolder = (contentName || qrText || '').trim();
+
+  const saveQrToContentFolder = async (
+    blob: Blob,
+    fileName: string,
+    variantName: string
+  ): Promise<string | null> => {
+    if (!rootPath || !targetContentFolder) return null;
+    try {
+      const fd = new FormData();
+      fd.append('rootPath', rootPath);
+      fd.append('folder', targetContentFolder);
+      fd.append('contentName', targetContentFolder);
+      fd.append('role', 'qr');
+      fd.append('variantName', variantName);
+      fd.append('replaceExisting', 'false');
+      fd.append('file', new File([blob], fileName, { type: blob.type || 'application/octet-stream' }));
+
+      const res = await fetch('/api/factory/file', {
+        method: 'POST',
+        body: fd,
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) return null;
+      return json?.savedFile?.name || fileName;
+    } catch {
+      return null;
+    }
+  };
 
   const loadMediaForId = React.useCallback(
     async (targetId: string) => {
@@ -637,18 +683,29 @@ export default function QrArtStudio({ qrId, id }: { qrId?: string; id?: string }
     const zip = new JSZip();
 
     try {
+      let savedCount = 0;
       for (let i = 0; i < generatedQrs.length; i++) {
         const qr = generatedQrs[i];
         const design = designs.find((d) => d.id === qr.designId);
         const designName = design ? design.name.replace(/[^a-z0-9]/gi, '_').toLowerCase() : `design_${i + 1}`;
         const blob = await svgToPng(qr.svg, PNG_EXPORT_SIZE, PNG_EXPORT_SIZE);
         zip.file(`${designName}.png`, blob);
+        const savedPath = await saveQrToContentFolder(blob, `${designName}.png`, designName);
+        if (savedPath) savedCount++;
       }
 
       const zipBlob = await zip.generateAsync({ type: 'blob' });
       const filename = qrText ? `${qrText}-SayWithQR-designs.zip` : 'SayWithQR-designs.zip';
       saveAs(zipBlob, filename);
-      toast({ variant: 'success', title: 'Download Ready!', description: 'Your ZIP file has been downloaded.' });
+      await saveQrToContentFolder(zipBlob, filename, 'all_png_zip');
+      toast({
+        variant: 'success',
+        title: 'Download Ready!',
+        description:
+          savedCount > 0
+            ? `ZIP downloaded & saved ${savedCount} PNG(s) into "${targetContentFolder}/QR".`
+            : 'Your ZIP file has been downloaded.',
+      });
     } catch (error: any) {
       toast({ variant: 'destructive', title: 'Download Failed', description: error.message });
     } finally {
@@ -722,19 +779,33 @@ export default function QrArtStudio({ qrId, id }: { qrId?: string; id?: string }
     e.target.value = "";
   };
 
-  const downloadSingleSvg = (svgDataUri: string, filename: string) => {
+  const downloadSingleSvg = async (svgDataUri: string, filename: string) => {
     const base64Data = svgDataUri.split(",")[1];
     const decoded = atob(base64Data);
     const blob = new Blob([decoded], { type: "image/svg+xml" });
     saveAs(blob, `${filename}.svg`);
-    toast({ variant: "success", title: "Downloaded", description: `${filename}.svg saved.` });
+    const savedName = await saveQrToContentFolder(blob, `${filename}.svg`, filename);
+    toast({
+      variant: "success",
+      title: "Downloaded",
+      description: savedName
+        ? `${filename}.svg downloaded & saved to "${targetContentFolder}/${savedName}".`
+        : `${filename}.svg saved.`,
+    });
   };
 
   const downloadSinglePng = async (svgDataUri: string, filename: string) => {
     try {
       const blob = await svgToPng(svgDataUri, PNG_EXPORT_SIZE, PNG_EXPORT_SIZE);
       saveAs(blob, `${filename}.png`);
-      toast({ variant: "success", title: "Downloaded", description: `${filename}.png saved.` });
+      const savedName = await saveQrToContentFolder(blob, `${filename}.png`, filename);
+      toast({
+        variant: "success",
+        title: "Downloaded",
+        description: savedName
+          ? `${filename}.png downloaded & saved to "${targetContentFolder}/${savedName}".`
+          : `${filename}.png saved.`,
+      });
     } catch (err: any) {
       toast({ variant: "destructive", title: "Download Failed", description: err.message });
     }
@@ -743,17 +814,30 @@ export default function QrArtStudio({ qrId, id }: { qrId?: string; id?: string }
   const handleDownloadAllSvg = async () => {
     if (generatedQrs.length === 0) return;
     const zip = new JSZip();
-    generatedQrs.forEach((qr, i) => {
+    let savedCount = 0;
+    for (let i = 0; i < generatedQrs.length; i++) {
+      const qr = generatedQrs[i];
       const design = designs.find((d) => d.id === qr.designId);
       const designName = design ? design.name.replace(/[^a-z0-9]/gi, "_").toLowerCase() : `design_${i + 1}`;
       const base64Data = qr.svg.split(",")[1];
       const decoded = atob(base64Data);
       zip.file(`${designName}.svg`, decoded);
-    });
+      const svgBlob = new Blob([decoded], { type: "image/svg+xml" });
+      const savedPath = await saveQrToContentFolder(svgBlob, `${designName}.svg`, designName);
+      if (savedPath) savedCount++;
+    }
     const zipBlob = await zip.generateAsync({ type: "blob" });
     const filename = qrText ? `${qrText}-SayWithQR-SVGs.zip` : "SayWithQR-SVGs.zip";
     saveAs(zipBlob, filename);
-    toast({ variant: "success", title: "Download Ready!", description: "All vector SVG files have been downloaded." });
+    await saveQrToContentFolder(zipBlob, filename, "all_svg_zip");
+    toast({
+      variant: "success",
+      title: "Download Ready!",
+      description:
+        savedCount > 0
+          ? `SVG ZIP downloaded & saved ${savedCount} SVG(s) into "${targetContentFolder}/QR".`
+          : "All vector SVG files have been downloaded.",
+    });
   };
 
   const saveDesignsLocally = async () => {
@@ -1273,7 +1357,15 @@ export default function QrArtStudio({ qrId, id }: { qrId?: string; id?: string }
       {generatedQrs.length > 0 && (
         <section className="space-y-4 pt-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-2xl font-headline font-bold">Generated Artwork ({generatedQrs.length})</h2>
+            <div>
+              <h2 className="text-2xl font-headline font-bold">Generated Artwork ({generatedQrs.length})</h2>
+              {rootPath && targetContentFolder && (
+                <p className="text-xs text-primary flex items-center gap-1.5 mt-0.5 font-mono">
+                  <FolderOpen className="h-3.5 w-3.5 shrink-0" />
+                  Downloads auto-save to: {joinLocalPath(joinLocalPath(rootPath, targetContentFolder), "QR")}
+                </p>
+              )}
+            </div>
             <div className="flex items-center gap-2">
               <Button onClick={handleDownloadAllSvg} variant="outline" className="gap-2">
                 <Download className="h-4 w-4 text-primary" />

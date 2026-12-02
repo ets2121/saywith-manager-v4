@@ -44,6 +44,8 @@ import {
   Loader2,
   Sparkles,
   Settings,
+  QrCode,
+  FolderCheck,
 } from "lucide-react";
 import { useRootPath, joinLocalPath, sanitizeFolderOrFileBase } from "@/lib/rootPathSettings";
 import { isVideoFile, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
@@ -55,6 +57,7 @@ export interface FactoryFolderInfo {
   name: string;
   fullPath: string;
   fileCount: number;
+  qrCount?: number;
   totalBytes: number;
   updatedAtMs: number;
   createdAtMs: number;
@@ -62,9 +65,12 @@ export interface FactoryFolderInfo {
 
 export interface FactoryFileInfo {
   name: string;
+  displayName?: string;
+  subFolder?: string;
+  inQrFolder?: boolean;
   fullPath: string;
   size: number;
-  kind: "video" | "audio" | "image" | "srt" | "other";
+  kind: "video" | "audio" | "image" | "srt" | "qr" | "other";
   mimeType: string;
   ext: string;
   updatedAtMs: number;
@@ -144,6 +150,8 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
   const [isConvertingAudio, setIsConvertingAudio] = useState(false);
   const [isSavingRole, setIsSavingRole] = useState<string | null>(null);
   const [isSendingToCreate, setIsSendingToCreate] = useState(false);
+  const [isOrganizingQr, setIsOrganizingQr] = useState(false);
+  const [stagedQr, setStagedQr] = useState<File | null>(null);
 
   // Inherited MediaTrimmerDialog state
   const [trimmerOpen, setTrimmerOpen] = useState(false);
@@ -257,6 +265,15 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
 
   const routeFileIntoWorkbench = (file: File) => {
     const ext = file.name.split(".").pop()?.toLowerCase() || "";
+    const baseLower = file.name.replace(/\.[^.]+$/, "").toLowerCase();
+    const looksLikeQr =
+      /^(png|svg|webp|jpg|jpeg|zip)$/i.test(ext) &&
+      (/(^|[_-])qr([_-]|$)/i.test(baseLower) || baseLower.includes("saywithqr"));
+    if (looksLikeQr) {
+      setStagedQr(file);
+      toast({ title: "QR File Detected & Staged", description: `${file.name} ready to organize into QR/` });
+      return;
+    }
     if (file.type.startsWith("image/") || /^(jpg|jpeg|png|webp|gif|svg|avif|bmp)$/i.test(ext)) {
       setStagedImage(file);
       toast({ title: "Image Staged", description: `${file.name} (${formatBytes(file.size)})` });
@@ -410,7 +427,7 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
 
   const saveStagedFileToFolder = async (
     file: File,
-    role: "video" | "audio" | "image" | "srt"
+    role: "video" | "audio" | "image" | "srt" | "qr"
   ) => {
     if (!rootPath || !selectedFolder) {
       toast({
@@ -435,7 +452,16 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
       fd.append("folder", selectedFolder);
       fd.append("contentName", selectedFolder);
       fd.append("role", role);
-      fd.append("replaceExisting", "true");
+      if (role === "qr") {
+        const variant = file.name
+          .replace(/\.[^.]+$/, "")
+          .replace(/^saywithqr[_-]?/i, "")
+          .trim();
+        if (variant) fd.append("variantName", variant);
+        fd.append("replaceExisting", "false");
+      } else {
+        fd.append("replaceExisting", "true");
+      }
       fd.append("file", uploadFile);
 
       const res = await fetch("/api/factory/file", {
@@ -451,13 +477,14 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
           : "";
 
       toast({
-        title: "Saved & Auto-Renamed",
+        title: role === "qr" ? "QR Saved & Organized" : "Saved & Auto-Renamed",
         description: `Saved "${json.savedFile?.name}"${removedInfo}`,
       });
 
       if (role === "video" || role === "audio") setStagedMedia(null);
       if (role === "image") setStagedImage(null);
       if (role === "srt") setStagedSrt(null);
+      if (role === "qr") setStagedQr(null);
 
       await Promise.all([fetchFolderFiles(), fetchFolders()]);
     } catch (err: any) {
@@ -468,6 +495,40 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
       });
     } finally {
       setIsSavingRole(null);
+    }
+  };
+
+  const handleOrganizeQrFiles = async () => {
+    if (!rootPath || !selectedFolder) return;
+    setIsOrganizingQr(true);
+    try {
+      const res = await fetch("/api/factory/folders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "organize-qr",
+          rootPath,
+          folderName: selectedFolder,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || "Failed to organize QR files.");
+      toast({
+        title: "QR Codes Organized",
+        description:
+          json.movedCount > 0
+            ? `Moved & renamed ${json.movedCount} QR file(s) into "${selectedFolder}/QR".`
+            : `All detected QR files are already organized inside "${selectedFolder}/QR".`,
+      });
+      await Promise.all([fetchFolderFiles(), fetchFolders()]);
+    } catch (err: any) {
+      toast({
+        variant: "destructive",
+        title: "Organize Failed",
+        description: err?.message || "Could not organize QR files.",
+      });
+    } finally {
+      setIsOrganizingQr(false);
     }
   };
 
@@ -698,7 +759,8 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
                           <span className="flex items-center gap-2">
                             <span className="font-medium">{f.name}</span>
                             <span className="text-xs text-muted-foreground font-mono">
-                              ({f.fileCount} files &bull; {formatBytes(f.totalBytes)})
+                              ({f.fileCount} files{f.qrCount ? ` • ${f.qrCount} QR` : ""} &bull;{" "}
+                              {formatBytes(f.totalBytes)})
                             </span>
                           </span>
                         </SelectItem>
@@ -1073,6 +1135,43 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
                   </Button>
                 </div>
               )}
+
+              {stagedQr && (
+                <div className="rounded-lg border border-primary/40 bg-primary/5 p-3 space-y-2 md:col-span-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-1.5 font-semibold truncate">
+                      <QrCode className="h-4 w-4 text-primary shrink-0" />
+                      Detected QR: {stagedQr.name} ({formatBytes(stagedQr.size)})
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setStagedQr(null)}
+                      className="h-6 text-[11px]"
+                    >
+                      Clear
+                    </Button>
+                  </div>
+                  <p className="text-[11px] font-mono text-muted-foreground">
+                    Will organize into: QR/{safeContentSlug}_qr_...
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!selectedFolder || isSavingRole === "qr"}
+                    onClick={() => saveStagedFileToFolder(stagedQr, "qr")}
+                    className="w-full h-8 text-xs gap-1.5"
+                  >
+                    {isSavingRole === "qr" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FolderCheck className="h-3.5 w-3.5" />
+                    )}
+                    Save &amp; Organize into QR/ Folder
+                  </Button>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -1105,7 +1204,7 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
             </div>
           </CardHeader>
 
-          <CardContent>
+          <CardContent className="space-y-5">
             {loadingFiles ? (
               <div className="py-8 flex items-center justify-center gap-2 text-xs text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin text-primary" />
@@ -1116,124 +1215,252 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
                 This folder is empty. Drop or pick files above and save them here.
               </p>
             ) : (
-              <ul className="space-y-2.5">
-                {folderFiles.map((f) => {
-                  const streamUrl = `/api/factory/file?rootPath=${encodeURIComponent(
-                    rootPath
-                  )}&folder=${encodeURIComponent(selectedFolder)}&fileName=${encodeURIComponent(
-                    f.name
-                  )}&t=${Math.round(f.updatedAtMs)}`;
-                  const isPreviewing = previewFileName === f.name;
+              <>
+                {/* Media, Image & Subtitle Assets */}
+                {(() => {
+                  const mediaAssets = folderFiles.filter((f) => f.kind !== "qr");
+                  if (mediaAssets.length === 0) return null;
+                  return (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
+                        <span>Content Media &amp; Subtitles ({mediaAssets.length})</span>
+                      </div>
+                      <ul className="space-y-2.5">
+                        {mediaAssets.map((f) => {
+                          const streamUrl = `/api/factory/file?rootPath=${encodeURIComponent(
+                            rootPath
+                          )}&folder=${encodeURIComponent(selectedFolder)}&fileName=${encodeURIComponent(
+                            f.name
+                          )}&t=${Math.round(f.updatedAtMs)}`;
+                          const isPreviewing = previewFileName === f.name;
+
+                          return (
+                            <li
+                              key={f.name}
+                              className="rounded-lg border border-border bg-muted/20 p-3 space-y-2.5"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                  {f.kind === "video" ? (
+                                    <Video className="h-4 w-4 text-primary shrink-0" />
+                                  ) : f.kind === "audio" ? (
+                                    <Music className="h-4 w-4 text-sky-400 shrink-0" />
+                                  ) : f.kind === "image" ? (
+                                    <ImageIcon className="h-4 w-4 text-emerald-400 shrink-0" />
+                                  ) : (
+                                    <FileText className="h-4 w-4 text-amber-400 shrink-0" />
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-sm font-mono font-semibold text-foreground truncate">
+                                      {f.name}
+                                    </p>
+                                    <p className="text-[11px] text-muted-foreground font-mono">
+                                      {f.kind.toUpperCase()} &bull; {formatBytes(f.size)} &bull;{" "}
+                                      {new Date(f.updatedAtMs).toLocaleString()}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={isPreviewing ? "secondary" : "outline"}
+                                    onClick={() => handleTogglePreviewFile(f)}
+                                    className="h-7 px-2.5 text-xs gap-1"
+                                  >
+                                    <Eye className="h-3 w-3" />
+                                    {isPreviewing ? "Hide" : "View"}
+                                  </Button>
+
+                                  {f.kind === "video" && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => handleConvertFolderVideoToAudio(f)}
+                                      className="h-7 px-2.5 text-xs gap-1"
+                                    >
+                                      <Music className="h-3 w-3 text-sky-400" />
+                                      To MP3
+                                    </Button>
+                                  )}
+
+                                  {(f.kind === "video" || f.kind === "audio") && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => handleTrimFolderMedia(f)}
+                                      className="h-7 px-2.5 text-xs gap-1 border-primary/40 text-primary"
+                                    >
+                                      <Scissors className="h-3 w-3" />
+                                      Trim
+                                    </Button>
+                                  )}
+
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => setFileToDelete(f)}
+                                    aria-label={`Delete ${f.name}`}
+                                    className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                </div>
+                              </div>
+
+                              {isPreviewing && (
+                                <div className="rounded-md bg-black/70 border border-border p-3">
+                                  {f.kind === "image" && (
+                                    <img
+                                      src={streamUrl}
+                                      alt={f.name}
+                                      className="max-h-64 mx-auto object-contain rounded"
+                                    />
+                                  )}
+                                  {f.kind === "video" && (
+                                    <video
+                                      src={streamUrl}
+                                      controls
+                                      playsInline
+                                      className="max-h-72 w-full rounded"
+                                    />
+                                  )}
+                                  {f.kind === "audio" && (
+                                    <audio src={streamUrl} controls className="w-full" />
+                                  )}
+                                  {f.kind === "srt" && (
+                                    <pre className="text-xs font-mono text-zinc-200 whitespace-pre-wrap max-h-48 overflow-y-auto">
+                                      {previewSrtText || "(empty)"}
+                                    </pre>
+                                  )}
+                                </div>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  );
+                })()}
+
+                {/* Detected & Organized QR Codes */}
+                {(() => {
+                  const qrFiles = folderFiles.filter((f) => f.kind === "qr");
+                  if (qrFiles.length === 0) return null;
+                  const looseQrCount = qrFiles.filter((f) => !f.inQrFolder).length;
 
                   return (
-                    <li
-                      key={f.name}
-                      className="rounded-lg border border-border bg-muted/20 p-3 space-y-2.5"
-                    >
+                    <div className="space-y-2.5 pt-2 border-t border-border/60">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          {f.kind === "video" ? (
-                            <Video className="h-4 w-4 text-primary shrink-0" />
-                          ) : f.kind === "audio" ? (
-                            <Music className="h-4 w-4 text-sky-400 shrink-0" />
-                          ) : f.kind === "image" ? (
-                            <ImageIcon className="h-4 w-4 text-emerald-400 shrink-0" />
+                        <div className="flex items-center gap-2 text-xs font-semibold text-primary">
+                          <QrCode className="h-4 w-4" />
+                          <span>Detected QR Codes ({qrFiles.length})</span>
+                          {looseQrCount === 0 ? (
+                            <Badge variant="outline" className="text-[10px] border-emerald-500/40 text-emerald-400">
+                              Organized in QR/
+                            </Badge>
                           ) : (
-                            <FileText className="h-4 w-4 text-amber-400 shrink-0" />
+                            <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-400">
+                              {looseQrCount} unorganized in root
+                            </Badge>
                           )}
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-mono font-semibold text-foreground truncate">
-                              {f.name}
-                            </p>
-                            <p className="text-[11px] text-muted-foreground font-mono">
-                              {f.kind.toUpperCase()} &bull; {formatBytes(f.size)} &bull;{" "}
-                              {new Date(f.updatedAtMs).toLocaleString()}
-                            </p>
-                          </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {looseQrCount > 0 && (
                           <Button
                             type="button"
                             size="sm"
-                            variant={isPreviewing ? "secondary" : "outline"}
-                            onClick={() => handleTogglePreviewFile(f)}
-                            className="h-7 px-2.5 text-xs gap-1"
+                            variant="outline"
+                            onClick={handleOrganizeQrFiles}
+                            disabled={isOrganizingQr}
+                            className="h-7 px-2.5 text-xs gap-1.5 border-primary/40 text-primary hover:bg-primary/10"
                           >
-                            <Eye className="h-3 w-3" />
-                            {isPreviewing ? "Hide" : "View"}
+                            {isOrganizingQr ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <FolderCheck className="h-3 w-3" />
+                            )}
+                            Organize into QR/ Folder
                           </Button>
-
-                          {f.kind === "video" && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleConvertFolderVideoToAudio(f)}
-                              className="h-7 px-2.5 text-xs gap-1"
-                            >
-                              <Music className="h-3 w-3 text-sky-400" />
-                              To MP3
-                            </Button>
-                          )}
-
-                          {(f.kind === "video" || f.kind === "audio") && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleTrimFolderMedia(f)}
-                              className="h-7 px-2.5 text-xs gap-1 border-primary/40 text-primary"
-                            >
-                              <Scissors className="h-3 w-3" />
-                              Trim
-                            </Button>
-                          )}
-
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setFileToDelete(f)}
-                            aria-label={`Delete ${f.name}`}
-                            className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
+                        )}
                       </div>
 
-                      {isPreviewing && (
-                        <div className="rounded-md bg-black/70 border border-border p-3">
-                          {f.kind === "image" && (
-                            <img
-                              src={streamUrl}
-                              alt={f.name}
-                              className="max-h-64 mx-auto object-contain rounded"
-                            />
-                          )}
-                          {f.kind === "video" && (
-                            <video
-                              src={streamUrl}
-                              controls
-                              playsInline
-                              className="max-h-72 w-full rounded"
-                            />
-                          )}
-                          {f.kind === "audio" && (
-                            <audio src={streamUrl} controls className="w-full" />
-                          )}
-                          {f.kind === "srt" && (
-                            <pre className="text-xs font-mono text-zinc-200 whitespace-pre-wrap max-h-48 overflow-y-auto">
-                              {previewSrtText || "(empty)"}
-                            </pre>
-                          )}
-                        </div>
-                      )}
-                    </li>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                        {qrFiles.map((f) => {
+                          const streamUrl = `/api/factory/file?rootPath=${encodeURIComponent(
+                            rootPath
+                          )}&folder=${encodeURIComponent(selectedFolder)}&fileName=${encodeURIComponent(
+                            f.name
+                          )}&t=${Math.round(f.updatedAtMs)}`;
+                          const isRenderableQrImg = /\.(png|svg|webp|jpg|jpeg)$/i.test(f.ext || f.name);
+                          const isPreviewing = previewFileName === f.name;
+
+                          return (
+                            <div
+                              key={f.name}
+                              className="rounded-lg border border-primary/25 bg-primary/5 p-3 space-y-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0 flex-1">
+                                  <QrCode className="h-4 w-4 text-primary shrink-0" />
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-mono font-semibold text-foreground truncate" title={f.name}>
+                                      {f.displayName || f.name}
+                                    </p>
+                                    <p className="text-[10px] text-muted-foreground font-mono">
+                                      {f.inQrFolder ? "QR/" : "ROOT"} &bull; {formatBytes(f.size)} &bull;{" "}
+                                      {(f.ext || "").replace(".", "").toUpperCase()}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {isRenderableQrImg && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant={isPreviewing ? "secondary" : "outline"}
+                                      onClick={() => handleTogglePreviewFile(f)}
+                                      className="h-7 px-2 text-[11px] gap-1"
+                                    >
+                                      <Eye className="h-3 w-3" />
+                                      {isPreviewing ? "Hide" : "View"}
+                                    </Button>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => setFileToDelete(f)}
+                                    aria-label={`Delete ${f.name}`}
+                                    className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                </div>
+                              </div>
+
+                              {isPreviewing && isRenderableQrImg && (
+                                <div className="rounded-md bg-white/95 border border-border p-3 flex justify-center">
+                                  <img
+                                    src={streamUrl}
+                                    alt={f.name}
+                                    className="max-h-56 object-contain rounded"
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   );
-                })}
-              </ul>
+                })()}
+              </>
             )}
           </CardContent>
         </Card>
