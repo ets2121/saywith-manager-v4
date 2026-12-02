@@ -140,6 +140,7 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
 
   // Staged media workbench state
   const [stagedMedia, setStagedMedia] = useState<File | null>(null);
+  const [stagedConvertedAudio, setStagedConvertedAudio] = useState<File | null>(null);
   const [stagedImage, setStagedImage] = useState<File | null>(null);
   const [stagedSrt, setStagedSrt] = useState<File | null>(null);
   const [autoOpenTrimmer, setAutoOpenTrimmer] = useState(true);
@@ -156,6 +157,7 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
   // Inherited MediaTrimmerDialog state
   const [trimmerOpen, setTrimmerOpen] = useState(false);
   const [pendingTrimFile, setPendingTrimFile] = useState<File | null>(null);
+  const [pendingTrimTarget, setPendingTrimTarget] = useState<"media" | "convertedAudio">("media");
 
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -286,7 +288,9 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
     }
     if (isVideoFile(file) || isAudioFile(file)) {
       setStagedMedia(file);
+      setStagedConvertedAudio(null);
       if (autoOpenTrimmer) {
+        setPendingTrimTarget("media");
         setPendingTrimFile(file);
         setTrimmerOpen(true);
       } else {
@@ -409,10 +413,13 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
       const blob = await res.blob();
       const base = target.name.replace(/\.[^.]+$/, "");
       const mp3File = new File([blob], `${base}.mp3`, { type: "audio/mpeg" });
-      setStagedMedia(mp3File);
+      if (sourceFile) {
+        setStagedMedia(sourceFile);
+      }
+      setStagedConvertedAudio(mp3File);
       toast({
         title: "Converted Video → MP3 Audio",
-        description: `${mp3File.name} (${formatBytes(mp3File.size)}) ready to trim or save.`,
+        description: `${mp3File.name} (${formatBytes(mp3File.size)}) staged alongside video. Save Video, Audio, or Both.`,
       });
     } catch (err: any) {
       toast({
@@ -425,9 +432,49 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
     }
   };
 
-  const saveStagedFileToFolder = async (
+  const uploadRoleFileToFolder = async (
     file: File,
     role: "video" | "audio" | "image" | "srt" | "qr"
+  ) => {
+    let uploadFile = file;
+    if (role === "srt") {
+      const rawText = await file.text();
+      const cleanedText = cleanWatermarks(rawText);
+      uploadFile = new File([cleanedText], file.name, { type: "text/plain;charset=utf-8" });
+    }
+
+    const fd = new FormData();
+    fd.append("rootPath", rootPath);
+    fd.append("folder", selectedFolder);
+    fd.append("contentName", selectedFolder);
+    fd.append("role", role);
+    if (role === "qr") {
+      const variant = file.name
+        .replace(/\.[^.]+$/, "")
+        .replace(/^saywithqr[_-]?/i, "")
+        .trim();
+      if (variant) fd.append("variantName", variant);
+      fd.append("replaceExisting", "false");
+    } else {
+      fd.append("replaceExisting", "true");
+    }
+    fd.append("file", uploadFile);
+
+    const res = await fetch("/api/factory/file", {
+      method: "POST",
+      body: fd,
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json?.error || "Failed to save file.");
+    return json;
+  };
+
+  const saveStagedFileToFolder = async (
+    file: File,
+    role: "video" | "audio" | "image" | "srt" | "qr",
+    sourceSlot: "media" | "convertedAudio" | "image" | "srt" | "qr" = role === "video" || role === "audio"
+      ? "media"
+      : role
   ) => {
     if (!rootPath || !selectedFolder) {
       toast({
@@ -438,38 +485,9 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
       return;
     }
 
-    setIsSavingRole(role);
+    setIsSavingRole(sourceSlot === "convertedAudio" ? "convertedAudio" : role);
     try {
-      let uploadFile = file;
-      if (role === "srt") {
-        const rawText = await file.text();
-        const cleanedText = cleanWatermarks(rawText);
-        uploadFile = new File([cleanedText], file.name, { type: "text/plain;charset=utf-8" });
-      }
-
-      const fd = new FormData();
-      fd.append("rootPath", rootPath);
-      fd.append("folder", selectedFolder);
-      fd.append("contentName", selectedFolder);
-      fd.append("role", role);
-      if (role === "qr") {
-        const variant = file.name
-          .replace(/\.[^.]+$/, "")
-          .replace(/^saywithqr[_-]?/i, "")
-          .trim();
-        if (variant) fd.append("variantName", variant);
-        fd.append("replaceExisting", "false");
-      } else {
-        fd.append("replaceExisting", "true");
-      }
-      fd.append("file", uploadFile);
-
-      const res = await fetch("/api/factory/file", {
-        method: "POST",
-        body: fd,
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error || "Failed to save file.");
+      const json = await uploadRoleFileToFolder(file, role);
 
       const removedInfo =
         Array.isArray(json.removedFiles) && json.removedFiles.length > 0
@@ -481,10 +499,11 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
         description: `Saved "${json.savedFile?.name}"${removedInfo}`,
       });
 
-      if (role === "video" || role === "audio") setStagedMedia(null);
-      if (role === "image") setStagedImage(null);
-      if (role === "srt") setStagedSrt(null);
-      if (role === "qr") setStagedQr(null);
+      if (sourceSlot === "media") setStagedMedia(null);
+      if (sourceSlot === "convertedAudio") setStagedConvertedAudio(null);
+      if (sourceSlot === "image") setStagedImage(null);
+      if (sourceSlot === "srt") setStagedSrt(null);
+      if (sourceSlot === "qr") setStagedQr(null);
 
       await Promise.all([fetchFolderFiles(), fetchFolders()]);
     } catch (err: any) {
@@ -492,6 +511,32 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
         variant: "destructive",
         title: "Save Failed",
         description: err?.message || "Could not write file to folder.",
+      });
+    } finally {
+      setIsSavingRole(null);
+    }
+  };
+
+  const saveBothVideoAndAudio = async () => {
+    if (!rootPath || !selectedFolder || !stagedMedia || !stagedConvertedAudio) return;
+    setIsSavingRole("both");
+    try {
+      const videoRes = await uploadRoleFileToFolder(stagedMedia, "video");
+      const audioRes = await uploadRoleFileToFolder(stagedConvertedAudio, "audio");
+
+      toast({
+        title: "Saved Both Video & Audio",
+        description: `Saved "${videoRes.savedFile?.name}" & "${audioRes.savedFile?.name}" into "${selectedFolder}".`,
+      });
+
+      setStagedMedia(null);
+      setStagedConvertedAudio(null);
+      await Promise.all([fetchFolderFiles(), fetchFolders()]);
+    } catch (err: any) {
+      toast({
+        variant: "destructive",
+        title: "Save Both Failed",
+        description: err?.message || "Could not write both files to folder.",
       });
     } finally {
       setIsSavingRole(null);
@@ -569,6 +614,7 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
     try {
       const fileObj = await loadFolderFileAsBlobFile(f);
       setStagedMedia(fileObj);
+      setPendingTrimTarget("media");
       setPendingTrimFile(fileObj);
       setTrimmerOpen(true);
     } catch (err: any) {
@@ -975,88 +1021,179 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
             </div>
 
             {/* Staged Video / Audio Processing Card */}
-            {stagedMedia && (
+            {(stagedMedia || stagedConvertedAudio) && (
               <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {stagedMediaIsVideo ? (
-                      <Video className="h-4 w-4 text-primary shrink-0" />
-                    ) : (
-                      <Music className="h-4 w-4 text-sky-400 shrink-0" />
-                    )}
-                    <span className="font-semibold text-sm truncate">{stagedMedia.name}</span>
-                    <Badge variant="outline" className="text-[11px] font-mono">
-                      {formatBytes(stagedMedia.size)}
-                    </Badge>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setStagedMedia(null)}
-                    className="h-7 text-xs text-muted-foreground"
-                  >
-                    Clear
-                  </Button>
-                </div>
+                {stagedMedia && (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        {stagedMediaIsVideo ? (
+                          <Video className="h-4 w-4 text-primary shrink-0" />
+                        ) : (
+                          <Music className="h-4 w-4 text-sky-400 shrink-0" />
+                        )}
+                        <span className="font-semibold text-sm truncate">{stagedMedia.name}</span>
+                        <Badge variant="outline" className="text-[11px] font-mono">
+                          {formatBytes(stagedMedia.size)}
+                        </Badge>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setStagedMedia(null)}
+                        className="h-7 text-xs text-muted-foreground"
+                      >
+                        Clear
+                      </Button>
+                    </div>
 
-                <div className="text-xs text-muted-foreground font-mono">
-                  Target Filename on Save:{" "}
-                  <strong className="text-foreground">
-                    {safeContentSlug}_{stagedMediaRole}
-                    {stagedMediaIsVideo ? ".mp4" : ".mp3"}
-                  </strong>{" "}
-                  (replaces existing {stagedMediaRole})
-                </div>
+                    <div className="text-xs text-muted-foreground font-mono">
+                      Target Filename on Save:{" "}
+                      <strong className="text-foreground">
+                        {safeContentSlug}_{stagedMediaRole}
+                        {stagedMediaIsVideo ? ".mp4" : ".mp3"}
+                      </strong>{" "}
+                      (replaces existing {stagedMediaRole})
+                    </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {stagedMediaIsVideo && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={isConvertingAudio}
-                      onClick={() => handleConvertStagedVideoToAudio()}
-                      className="gap-1.5 text-xs border-sky-500/40 text-sky-300 hover:bg-sky-500/10"
-                    >
-                      {isConvertingAudio ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Music className="h-3.5 w-3.5" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      {stagedMediaIsVideo && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={isConvertingAudio}
+                          onClick={() => handleConvertStagedVideoToAudio()}
+                          className="gap-1.5 text-xs border-sky-500/40 text-sky-300 hover:bg-sky-500/10"
+                        >
+                          {isConvertingAudio ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Music className="h-3.5 w-3.5" />
+                          )}
+                          {stagedConvertedAudio ? "Re-Extract MP3 Audio" : "Convert Video → Audio (MP3)"}
+                        </Button>
                       )}
-                      Convert Video → Audio (MP3)
-                    </Button>
-                  )}
 
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setPendingTrimFile(stagedMedia);
-                      setTrimmerOpen(true);
-                    }}
-                    className="gap-1.5 text-xs border-primary/40 text-primary hover:bg-primary/10"
-                  >
-                    <Scissors className="h-3.5 w-3.5" />
-                    Trim &amp; Compress
-                  </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setPendingTrimTarget("media");
+                          setPendingTrimFile(stagedMedia);
+                          setTrimmerOpen(true);
+                        }}
+                        className="gap-1.5 text-xs border-primary/40 text-primary hover:bg-primary/10"
+                      >
+                        <Scissors className="h-3.5 w-3.5" />
+                        Trim &amp; Compress
+                      </Button>
 
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={!selectedFolder || isSavingRole === stagedMediaRole}
-                    onClick={() => saveStagedFileToFolder(stagedMedia, stagedMediaRole)}
-                    className="gap-1.5 text-xs bg-primary text-primary-foreground font-semibold ml-auto"
-                  >
-                    {isSavingRole === stagedMediaRole ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Save className="h-3.5 w-3.5" />
-                    )}
-                    Save &amp; Replace in Folder
-                  </Button>
-                </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={stagedConvertedAudio ? "outline" : "default"}
+                        disabled={!selectedFolder || Boolean(isSavingRole)}
+                        onClick={() => saveStagedFileToFolder(stagedMedia, stagedMediaRole, "media")}
+                        className={`gap-1.5 text-xs ml-auto font-semibold ${
+                          stagedConvertedAudio
+                            ? "border-primary/40 text-primary hover:bg-primary/10"
+                            : "bg-primary text-primary-foreground"
+                        }`}
+                      >
+                        {isSavingRole === stagedMediaRole ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Save className="h-3.5 w-3.5" />
+                        )}
+                        {stagedConvertedAudio ? "Save Video Only" : "Save & Replace in Folder"}
+                      </Button>
+                    </div>
+                  </>
+                )}
+
+                {stagedConvertedAudio && (
+                  <div className="rounded-md border border-sky-500/35 bg-sky-500/10 p-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Music className="h-4 w-4 text-sky-400 shrink-0" />
+                        <span className="font-semibold text-xs truncate">
+                          Extracted Audio: {stagedConvertedAudio.name}
+                        </span>
+                        <Badge variant="outline" className="text-[10px] font-mono border-sky-500/40 text-sky-300">
+                          {formatBytes(stagedConvertedAudio.size)}
+                        </Badge>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setStagedConvertedAudio(null)}
+                        className="h-6 text-[11px] text-muted-foreground"
+                      >
+                        Clear Audio
+                      </Button>
+                    </div>
+
+                    <div className="text-[11px] text-muted-foreground font-mono">
+                      Target Audio Filename:{" "}
+                      <strong className="text-foreground">{safeContentSlug}_audio.mp3</strong>{" "}
+                      (replaces existing audio)
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setPendingTrimTarget("convertedAudio");
+                          setPendingTrimFile(stagedConvertedAudio);
+                          setTrimmerOpen(true);
+                        }}
+                        className="h-8 gap-1.5 text-xs border-sky-500/40 text-sky-300 hover:bg-sky-500/10"
+                      >
+                        <Scissors className="h-3.5 w-3.5" />
+                        Trim Audio
+                      </Button>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={!selectedFolder || Boolean(isSavingRole)}
+                        onClick={() => saveStagedFileToFolder(stagedConvertedAudio, "audio", "convertedAudio")}
+                        className="h-8 gap-1.5 text-xs border-sky-500/40 text-sky-300 hover:bg-sky-500/10"
+                      >
+                        {isSavingRole === "convertedAudio" ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Save className="h-3.5 w-3.5" />
+                        )}
+                        Save Audio Only
+                      </Button>
+
+                      {stagedMedia && stagedMediaIsVideo && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={!selectedFolder || Boolean(isSavingRole)}
+                          onClick={saveBothVideoAndAudio}
+                          className="h-8 gap-1.5 text-xs bg-primary text-primary-foreground font-semibold ml-auto"
+                        >
+                          {isSavingRole === "both" ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Save className="h-3.5 w-3.5" />
+                          )}
+                          Save Both Video &amp; Audio
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1474,7 +1611,11 @@ export function FactoryTab({ onSendToCreate }: FactoryTabProps) {
         onOpenChange={setTrimmerOpen}
         file={pendingTrimFile}
         onSave={(processedFile) => {
-          setStagedMedia(processedFile);
+          if (pendingTrimTarget === "convertedAudio") {
+            setStagedConvertedAudio(processedFile);
+          } else {
+            setStagedMedia(processedFile);
+          }
           setPendingTrimFile(null);
           toast({
             title: "Media Processed",
