@@ -34,7 +34,7 @@ export default function Home() {
   const [mounted, setMounted] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [storageProvider, setStorageProvider] = useState<StorageProvider>("r2");
-  const [activeTab, setActiveTab] = useState("create");
+  const [activeTab, setActiveTab] = useState("factory");
   const [selectedQrId, setSelectedQrId] = useState("");
   const [selectedQrUrl, setSelectedQrUrl] = useState("");
   const [selectedQrContentName, setSelectedQrContentName] = useState("");
@@ -227,20 +227,6 @@ export default function Home() {
             className="flex w-full flex-nowrap overflow-x-auto justify-start sm:grid sm:grid-cols-5 bg-muted/50 p-1 gap-1"
           >
             <TabsTrigger
-              value="create"
-              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
-            >
-              <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-              <span>Create New</span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="edit"
-              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
-            >
-              <Edit className="h-4 w-4" aria-hidden="true" />
-              <span>Edit Existing</span>
-            </TabsTrigger>
-            <TabsTrigger
               value="factory"
               className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
             >
@@ -248,11 +234,25 @@ export default function Home() {
               <span>Factory</span>
             </TabsTrigger>
             <TabsTrigger
+              value="create"
+              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
+            >
+              <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+              <span>Create New</span>
+            </TabsTrigger>
+            <TabsTrigger
               value="qr"
               className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
             >
               <QrCode className="h-4 w-4 text-primary" aria-hidden="true" />
               <span>QR Art Studio</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="edit"
+              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
+            >
+              <Edit className="h-4 w-4" aria-hidden="true" />
+              <span>Edit Existing</span>
             </TabsTrigger>
             <TabsTrigger
               value="tools"
@@ -263,19 +263,6 @@ export default function Home() {
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="create" className="mt-6">
-            <CreateForm
-              storageProvider={storageProvider}
-              onOpenQr={handleOpenQrForId}
-              prefillData={createPrefill}
-              onPrefillConsumed={() => setCreatePrefill(null)}
-            />
-          </TabsContent>
-
-          <TabsContent value="edit" className="mt-6">
-            <EditForm onOpenQr={handleOpenQrForId} />
-          </TabsContent>
-
           <TabsContent value="factory" className="mt-6">
             <FactoryTab
               onSendToCreate={(payload) => {
@@ -285,8 +272,21 @@ export default function Home() {
             />
           </TabsContent>
 
+          <TabsContent value="create" className="mt-6">
+            <CreateForm
+              storageProvider={storageProvider}
+              onOpenQr={handleOpenQrForId}
+              prefillData={createPrefill}
+              onPrefillConsumed={() => setCreatePrefill(null)}
+            />
+          </TabsContent>
+
           <TabsContent value="qr" className="mt-6">
             <QrArtStudio qrId={selectedQrUrl} id={selectedQrId} contentName={selectedQrContentName} />
+          </TabsContent>
+
+          <TabsContent value="edit" className="mt-6">
+            <EditForm onOpenQr={handleOpenQrForId} />
           </TabsContent>
 
           <TabsContent value="tools" className="mt-6">
