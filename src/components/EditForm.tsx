@@ -886,8 +886,8 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                 <Form {...form}>
                   <form id="edit-record-form" onSubmit={form.handleSubmit(onUpdate)}>
                     <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-                      {/* Left Column: Record Fields, Visibility & Media/Audio */}
-                      <div className="xl:col-span-5 space-y-5 min-w-0">
+                      {/* Column 1 (Wider): Record Fields, Asset Uploaders, SRT Editor & Switches */}
+                      <div className="xl:col-span-8 space-y-5 min-w-0">
                         <FormField
                   control={form.control}
                   name="name"
@@ -956,9 +956,9 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                   </FormItem>
                 </div>
 
-                <div className="space-y-5 border-t border-border pt-4">
-                  <h3 className="font-semibold text-sm">Media &amp; Audio Assets</h3>
-                  <div className="space-y-2">
+                <div className="space-y-4 border-t border-border pt-4">
+                  <h3 className="font-semibold text-sm">Media, Audio &amp; Subtitle Assets</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <FileUploader
                       id="media-file-edit"
                       label="Replace Media File"
@@ -966,17 +966,6 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                       file={mediaFile}
                       onFileSelect={handleMediaFileSelect}
                     />
-                    <MediaLivePreview
-                      file={mediaFile}
-                      url={!mediaFile ? loadedData.mediaUrl : null}
-                      type="media"
-                      srtContent={srtContent}
-                      onClear={() => setMediaFile(null)}
-                      onTrim={isVideoFile(mediaFile) ? () => openTrimmerForExisting("media") : undefined}
-                    />
-                  </div>
-
-                  <div className="space-y-2">
                     <FileUploader
                       id="audio-file-edit"
                       label="Replace Audio File"
@@ -984,15 +973,40 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                       file={audioFile}
                       onFileSelect={handleAudioFileSelect}
                     />
-                    <MediaLivePreview
-                      file={audioFile}
-                      url={!audioFile ? loadedData.audioUrl : null}
-                      type="audio"
-                      srtContent={srtContent}
-                      onClear={() => setAudioFile(null)}
-                      onTrim={audioFile ? () => openTrimmerForExisting("audio") : undefined}
-                    />
                   </div>
+
+                  <FileUploader
+                    id="srt-file-edit"
+                    label="Upload New SRT File"
+                    accept=".srt,.txt"
+                    file={srtFile}
+                    onFileSelect={async (file) => {
+                      setSrtFile(file);
+                      if (file) {
+                        try {
+                          let text = await readFileAsText(file);
+                          text = cleanWatermarks(text);
+                          setSrtContent(text);
+                          toast({ title: "SRT File Loaded", description: `Loaded "${file.name}" into editor and preview.` });
+                        } catch (err: any) {
+                          toast({ variant: "destructive", title: "Failed to read SRT file", description: err.message });
+                        }
+                      }
+                    }}
+                  />
+
+                  <SrtStudio
+                    studioRef={srtStudioRef}
+                    originalSrt={loadedData.srtContent || ""}
+                    currentSrt={srtContent}
+                    onSrtChange={setSrtContent}
+                    audioFile={audioFile}
+                    audioUrl={!audioFile ? loadedData.audioUrl : null}
+                    mediaFile={mediaFile}
+                    mediaUrl={!mediaFile ? loadedData.mediaUrl : null}
+                    title="Subtitles (SRT) Preview & Studio"
+                    description="Live cue stream, interactive cue editor, batch timing tools, or raw SRT editing."
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border pt-4">
@@ -1032,41 +1046,34 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                 </div>
                       </div>
 
-                      {/* Right Column: Subtitles Upload & Studio */}
-                      <div className="xl:col-span-7 space-y-4 min-w-0">
-                        <FileUploader
-                          id="srt-file-edit"
-                          label="Upload New SRT File"
-                          accept=".srt,.txt"
-                          file={srtFile}
-                          onFileSelect={async (file) => {
-                            setSrtFile(file);
-                            if (file) {
-                              try {
-                                let text = await readFileAsText(file);
-                                text = cleanWatermarks(text);
-                                setSrtContent(text);
-                                toast({ title: "SRT File Loaded", description: `Loaded "${file.name}" into editor and preview.` });
-                              } catch (err: any) {
-                                toast({ variant: "destructive", title: "Failed to read SRT file", description: err.message });
-                              }
-                            }
-                          }}
-                        />
+                      {/* Column 2 (Smaller): Live Media & Audio Preview Only */}
+                      <aside className="xl:col-span-4 space-y-4 min-w-0 xl:sticky xl:top-0">
+                        <div className="rounded-lg border border-border bg-muted/20 p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
+                            <h3 className="font-semibold text-sm text-foreground">Live Preview</h3>
+                            <span className="text-[11px] font-mono text-muted-foreground">Preview Only</span>
+                          </div>
 
-                        <SrtStudio
-                          studioRef={srtStudioRef}
-                          originalSrt={loadedData.srtContent || ""}
-                          currentSrt={srtContent}
-                          onSrtChange={setSrtContent}
-                          audioFile={audioFile}
-                          audioUrl={!audioFile ? loadedData.audioUrl : null}
-                          mediaFile={mediaFile}
-                          mediaUrl={!mediaFile ? loadedData.mediaUrl : null}
-                          title="Subtitles (SRT) Preview & Studio"
-                          description="Live cue stream, interactive cue editor, batch timing tools, or raw SRT editing."
-                        />
-                      </div>
+                          <div className="space-y-3">
+                            <MediaLivePreview
+                              file={mediaFile}
+                              url={!mediaFile ? loadedData.mediaUrl : null}
+                              type="media"
+                              srtContent={srtContent}
+                              onClear={() => setMediaFile(null)}
+                              onTrim={isVideoFile(mediaFile) ? () => openTrimmerForExisting("media") : undefined}
+                            />
+                            <MediaLivePreview
+                              file={audioFile}
+                              url={!audioFile ? loadedData.audioUrl : null}
+                              type="audio"
+                              srtContent={srtContent}
+                              onClear={() => setAudioFile(null)}
+                              onTrim={audioFile ? () => openTrimmerForExisting("audio") : undefined}
+                            />
+                          </div>
+                        </div>
+                      </aside>
                     </div>
 
                 {/* Inline progress removed — popup overlay used instead */}

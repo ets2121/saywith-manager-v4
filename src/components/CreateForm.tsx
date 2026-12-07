@@ -538,8 +538,8 @@ export function CreateForm({
             </CardHeader>
             <CardContent className="p-4 sm:p-6 pt-4">
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-                {/* Left Column: Details, Switches & Media/Audio Upload + Previews */}
-                <div className="xl:col-span-5 space-y-5 min-w-0">
+                {/* Column 1 (Wider): Forms, Asset Uploaders, Switches & SRT Editor */}
+                <div className="xl:col-span-8 space-y-5 min-w-0">
                   <div className="space-y-3">
                 <FormField
                   control={form.control}
@@ -677,7 +677,7 @@ export function CreateForm({
 
                   <div className="space-y-4 border-t border-border pt-4">
                     <h3 className="font-semibold text-sm text-foreground">Media Assets</h3>
-                    <div className="space-y-3">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <FileUploader
                         id="media-file"
                         label="Media File (Image or Video)"
@@ -686,18 +686,7 @@ export function CreateForm({
                         baseDirectory={activeFolderDir}
                         onFileSelect={handleMediaFileSelect}
                       />
-                      {mediaFile && (
-                        <MediaLivePreview
-                          file={mediaFile}
-                          type="media"
-                          srtContent={srtContent}
-                          onClear={() => setMediaFile(null)}
-                          onTrim={isVideoFile(mediaFile) ? () => openTrimmerForExisting("media") : undefined}
-                        />
-                      )}
-                    </div>
 
-                    <div className="space-y-3">
                       <FileUploader
                         id="audio-file"
                         label="Audio Track (MP3)"
@@ -706,16 +695,41 @@ export function CreateForm({
                         baseDirectory={activeFolderDir}
                         onFileSelect={handleAudioFileSelect}
                       />
-                      {audioFile && (
-                        <MediaLivePreview
-                          file={audioFile}
-                          type="audio"
-                          srtContent={srtContent}
-                          onClear={() => setAudioFile(null)}
-                          onTrim={() => openTrimmerForExisting("audio")}
-                        />
-                      )}
                     </div>
+
+                    <FileUploader
+                      id="srt-file"
+                      label="Subtitles File (.srt or .txt)"
+                      accept=".srt,.txt"
+                      file={srtFile}
+                      baseDirectory={activeFolderDir}
+                      onFileSelect={async (file) => {
+                        setSrtFile(file);
+                        if (file) {
+                          try {
+                            let text = await readFileAsText(file);
+                            text = cleanWatermarks(text);
+                            setSrtContent(text);
+                            setOriginalSrtContent(text);
+                            toast({ title: "SRT File Loaded", description: `Loaded "${file.name}" into preview & editor.` });
+                          } catch (err: any) {
+                            toast({ variant: "destructive", title: "Failed to read SRT file", description: err.message });
+                          }
+                        }
+                      }}
+                    />
+
+                    {/* Live SRT Preview & Studio */}
+                    <SrtStudio
+                      studioRef={srtStudioRef}
+                      originalSrt={originalSrtContent}
+                      currentSrt={srtContent}
+                      onSrtChange={setSrtContent}
+                      audioFile={audioFile}
+                      mediaFile={mediaFile}
+                      title="Subtitles Preview & Studio"
+                      description="Live cue stream, inline subtitle editor, and batch timing tools."
+                    />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border pt-4">
@@ -760,42 +774,42 @@ export function CreateForm({
                   </div>
                 </div>
 
-                {/* Right Column: Subtitles File & Live SRT Studio */}
-                <div className="xl:col-span-7 space-y-4 min-w-0 xl:sticky xl:top-20">
-                  <FileUploader
-                    id="srt-file"
-                    label="Subtitles File (.srt or .txt)"
-                    accept=".srt,.txt"
-                    file={srtFile}
-                    baseDirectory={activeFolderDir}
-                    onFileSelect={async (file) => {
-                      setSrtFile(file);
-                      if (file) {
-                        try {
-                          let text = await readFileAsText(file);
-                          text = cleanWatermarks(text);
-                          setSrtContent(text);
-                          setOriginalSrtContent(text);
-                          toast({ title: "SRT File Loaded", description: `Loaded "${file.name}" into preview & editor.` });
-                        } catch (err: any) {
-                          toast({ variant: "destructive", title: "Failed to read SRT file", description: err.message });
-                        }
-                      }
-                    }}
-                  />
+                {/* Column 2 (Smaller): Live Media & Audio Preview Only */}
+                <aside className="xl:col-span-4 space-y-4 min-w-0 xl:sticky xl:top-20">
+                  <div className="rounded-lg border border-border bg-muted/20 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
+                      <h3 className="font-semibold text-sm text-foreground">Live Preview</h3>
+                      <span className="text-[11px] font-mono text-muted-foreground">Preview Only</span>
+                    </div>
 
-                  {/* Live SRT Preview & Studio */}
-                  <SrtStudio
-                    studioRef={srtStudioRef}
-                    originalSrt={originalSrtContent}
-                    currentSrt={srtContent}
-                    onSrtChange={setSrtContent}
-                    audioFile={audioFile}
-                    mediaFile={mediaFile}
-                    title="Subtitles Preview & Studio"
-                    description="Live cue stream, inline subtitle editor, and batch timing tools."
-                  />
-                </div>
+                    {!mediaFile && !audioFile ? (
+                      <div className="rounded-md border border-dashed border-border bg-background/40 p-6 text-center text-xs text-muted-foreground">
+                        Upload an image, video, or audio file in the form to preview it here with synced subtitles.
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {mediaFile && (
+                          <MediaLivePreview
+                            file={mediaFile}
+                            type="media"
+                            srtContent={srtContent}
+                            onClear={() => setMediaFile(null)}
+                            onTrim={isVideoFile(mediaFile) ? () => openTrimmerForExisting("media") : undefined}
+                          />
+                        )}
+                        {audioFile && (
+                          <MediaLivePreview
+                            file={audioFile}
+                            type="audio"
+                            srtContent={srtContent}
+                            onClear={() => setAudioFile(null)}
+                            onTrim={() => openTrimmerForExisting("audio")}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </aside>
               </div>
 
               {/* Inline progress removed — popup overlay used instead */}
@@ -803,13 +817,13 @@ export function CreateForm({
           </Card>
 
           <div className="fixed bottom-0 left-0 right-0 z-20 bg-background/95 backdrop-blur-md border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:px-6 lg:px-8">
-            <div className="w-full">
+            <div className="w-full flex justify-end">
               <Button
                 type="submit"
                 disabled={isLoading}
-                className="w-full bg-accent text-accent-foreground hover:bg-accent/90 gap-2 h-11 text-base font-medium shadow-md"
+                className="w-full sm:w-auto sm:min-w-[220px] bg-accent text-accent-foreground hover:bg-accent/90 gap-2 h-10 px-6 text-sm font-semibold shadow-md"
               >
-                {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
+                {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 {isLoading ? "Saving Content..." : "Save Content"}
               </Button>
             </div>
