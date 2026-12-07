@@ -15,7 +15,10 @@ import { useRootPath } from "@/lib/rootPathSettings";
 import { SayWithLogo } from "@/components/SayWithLogo";
 import { LockScreen } from "@/components/LockScreen";
 import { AutoUpdateBanner } from "@/components/AutoUpdateBanner";
-import { FilePlus2, Edit, QrCode, Wrench, Factory, Settings, Server, Database, Cloud, HardDrive, Sparkles, Link2, FolderOpen } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import packageJson from "../../package.json";
+import { FilePlus2, Edit, QrCode, Wrench, Factory, Settings, Server, Database, Cloud, HardDrive, Sparkles, Link2, FolderOpen, Volume2, VolumeX } from "lucide-react";
+import { getNotificationVolume, setNotificationVolume, playToastSound } from "@/lib/toastSounds";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,18 +37,20 @@ export default function Home() {
   const [mounted, setMounted] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [storageProvider, setStorageProvider] = useState<StorageProvider>("r2");
-  const [activeTab, setActiveTab] = useState("create");
+  const [activeTab, setActiveTab] = useState("factory");
   const [selectedQrId, setSelectedQrId] = useState("");
   const [selectedQrUrl, setSelectedQrUrl] = useState("");
   const [selectedQrContentName, setSelectedQrContentName] = useState("");
   const [urlSettingsOpen, setUrlSettingsOpen] = useState(false);
   const [rootPathSettingsOpen, setRootPathSettingsOpen] = useState(false);
   const [createPrefill, setCreatePrefill] = useState<FactoryTransferPayload | null>(null);
+  const [notifVolume, setNotifVolume] = useState<number>(80);
   const { baseUrl, buildUrl } = useGeneratedBaseUrl();
   const { rootPath } = useRootPath();
 
   useEffect(() => {
     setMounted(true);
+    setNotifVolume(getNotificationVolume());
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker
@@ -114,12 +119,18 @@ export default function Home() {
   return (
     <div className="flex min-h-screen w-full flex-col items-center bg-background text-foreground">
       <AutoUpdateBanner />
-      <main className="flex flex-1 w-full max-w-5xl flex-col items-center justify-start p-4 md:p-8">
+      <main className="flex flex-1 w-full flex-col items-center justify-start px-4 py-4 sm:px-6 md:py-6 lg:px-8">
         <header className="w-full mb-8 text-center relative flex flex-col items-center">
           <div className="w-full flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <SayWithLogo className="h-8 w-auto" />
               <span className="font-bold text-lg hidden sm:inline-block">SayWith Suite</span>
+              <Badge
+                variant="outline"
+                className="text-[11px] font-mono px-2 py-0.5 border-primary/40 text-primary bg-primary/10"
+              >
+                v{packageJson.version}
+              </Badge>
             </div>
 
             <div className="flex items-center gap-2">
@@ -185,6 +196,57 @@ export default function Home() {
                   </DropdownMenuItem>
 
                   <DropdownMenuSeparator />
+                  <DropdownMenuLabel>Notification Sound</DropdownMenuLabel>
+                  <div
+                    className="px-2 py-1.5 space-y-2"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = notifVolume > 0 ? 0 : 80;
+                          setNotificationVolume(next);
+                          setNotifVolume(next);
+                          if (next > 0) playToastSound("success", next);
+                        }}
+                        className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                        title={notifVolume > 0 ? "Mute notifications" : "Unmute notifications"}
+                      >
+                        {notifVolume === 0 ? (
+                          <VolumeX className="h-3.5 w-3.5 text-destructive" />
+                        ) : (
+                          <Volume2 className="h-3.5 w-3.5 text-primary" />
+                        )}
+                        <span className="font-mono">{notifVolume === 0 ? "Muted" : `${notifVolume}%`}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => playToastSound("success", notifVolume)}
+                        className="text-[11px] font-medium text-primary hover:underline"
+                      >
+                        Test
+                      </button>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={notifVolume}
+                      onChange={(e) => {
+                        const v = setNotificationVolume(Number(e.target.value));
+                        setNotifVolume(v);
+                      }}
+                      onMouseUp={() => playToastSound("default", notifVolume)}
+                      onTouchEnd={() => playToastSound("default", notifVolume)}
+                      aria-label="Notification sound volume"
+                      className="w-full h-1.5 accent-primary cursor-pointer"
+                    />
+                  </div>
+
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={() => {
                       if (typeof window !== "undefined" && window.electronAPI?.checkForUpdates) {
@@ -222,59 +284,48 @@ export default function Home() {
           }}
           className="w-full"
         >
-          <TabsList
-            aria-label="Studio workspace sections"
-            className="flex w-full flex-nowrap overflow-x-auto justify-start sm:grid sm:grid-cols-5 bg-muted/50 p-1 gap-1"
-          >
-            <TabsTrigger
-              value="create"
-              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
+          <div className="sticky top-0 z-30 -mx-2 px-2 py-2 bg-background/95 backdrop-blur-md border-b border-border/50">
+            <TabsList
+              aria-label="Studio workspace sections"
+              className="flex w-full flex-nowrap overflow-x-auto justify-start sm:grid sm:grid-cols-5 bg-muted/50 p-1 gap-1"
             >
-              <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-              <span>Create New</span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="edit"
-              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
-            >
-              <Edit className="h-4 w-4" aria-hidden="true" />
-              <span>Edit Existing</span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="factory"
-              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
-            >
-              <Factory className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Factory</span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="qr"
-              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
-            >
-              <QrCode className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>QR Art Studio</span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="tools"
-              className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
-            >
-              <Wrench className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Tools</span>
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="create" className="mt-6">
-            <CreateForm
-              storageProvider={storageProvider}
-              onOpenQr={handleOpenQrForId}
-              prefillData={createPrefill}
-              onPrefillConsumed={() => setCreatePrefill(null)}
-            />
-          </TabsContent>
-
-          <TabsContent value="edit" className="mt-6">
-            <EditForm onOpenQr={handleOpenQrForId} />
-          </TabsContent>
+              <TabsTrigger
+                value="factory"
+                className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
+              >
+                <Factory className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>Factory</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="create"
+                className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
+              >
+                <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+                <span>Create New</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="qr"
+                className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
+              >
+                <QrCode className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>QR Art Studio</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="edit"
+                className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
+              >
+                <Edit className="h-4 w-4" aria-hidden="true" />
+                <span>Edit Existing</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="tools"
+                className="relative flex-none sm:flex-1 whitespace-nowrap gap-2 pb-2 after:content-[''] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-transparent data-[state=active]:after:border-primary"
+              >
+                <Wrench className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>Tools</span>
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
           <TabsContent value="factory" className="mt-6">
             <FactoryTab
@@ -285,8 +336,21 @@ export default function Home() {
             />
           </TabsContent>
 
+          <TabsContent value="create" className="mt-6">
+            <CreateForm
+              storageProvider={storageProvider}
+              onOpenQr={handleOpenQrForId}
+              prefillData={createPrefill}
+              onPrefillConsumed={() => setCreatePrefill(null)}
+            />
+          </TabsContent>
+
           <TabsContent value="qr" className="mt-6">
             <QrArtStudio qrId={selectedQrUrl} id={selectedQrId} contentName={selectedQrContentName} />
+          </TabsContent>
+
+          <TabsContent value="edit" className="mt-6">
+            <EditForm onOpenQr={handleOpenQrForId} />
           </TabsContent>
 
           <TabsContent value="tools" className="mt-6">

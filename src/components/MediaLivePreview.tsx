@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { Play, Pause, Volume2, VolumeX, Video, Music, Image as ImageIcon, X, Subtitles, Scissors } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { parseSrt, secondsToTime } from "@/lib/srt-utils";
-import { isVideoFile } from "@/lib/clientMediaTrimmer";
+import { isVideoFile, isVideoUrl } from "@/lib/clientMediaTrimmer";
 
 interface MediaPreviewProps {
   file?: File | null;
@@ -68,8 +68,8 @@ export function MediaLivePreview({ file, url, onClear, onTrim, type, srtContent 
 
   if (!objectUrl) return null;
 
-  const isVideo = file ? isVideoFile(file) : (url?.match(/\.(mp4|webm|ogg|mov|mkv|avi)$/i) || false);
-  const isImage = file ? file.type.startsWith("image/") : (url?.match(/\.(jpg|jpeg|png|webp|gif|svg)$/i) || false);
+  const isVideo = file ? isVideoFile(file) : isVideoUrl(url);
+  const isImage = file ? file.type.startsWith("image/") : !isVideo && Boolean(url);
 
   if (type === "media") {
     return (

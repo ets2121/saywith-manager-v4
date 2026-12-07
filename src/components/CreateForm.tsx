@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -20,7 +20,7 @@ import { LoadingOverlay } from "./LoadingOverlay";
 import { FileUploader } from "./FileUploader";
 import { MediaLivePreview } from "./MediaLivePreview";
 import { MediaTrimmerDialog } from "./MediaTrimmerDialog";
-import { SrtStudio } from "./SrtStudio";
+import { SrtStudio, type SrtStudioHandle } from "./SrtStudio";
 import { TemplateCustomizerDialog, type TemplateFontConfig } from "./TemplateCustomizerDialog";
 import { cleanWatermarks } from "@/lib/srt-utils";
 import { isVideoFile, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
@@ -108,6 +108,8 @@ export function CreateForm({
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [srtFile, setSrtFile] = useState<File | null>(null);
   const [srtContent, setSrtContent] = useState<string>("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
+  const [originalSrtContent, setOriginalSrtContent] = useState<string>("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
+  const srtStudioRef = useRef<SrtStudioHandle | null>(null);
   const [manualTemplate, setManualTemplate] = useState("");
   const [fontConfig, setFontConfig] = useState<TemplateFontConfig | null>(null);
   const [trimmerOpen, setTrimmerOpen] = useState(false);
@@ -236,7 +238,11 @@ export function CreateForm({
     if (prefillData.mediaFile) setMediaFile(prefillData.mediaFile);
     if (prefillData.audioFile) setAudioFile(prefillData.audioFile);
     if (prefillData.srtFile) setSrtFile(prefillData.srtFile);
-    if (prefillData.srtContent) setSrtContent(cleanWatermarks(prefillData.srtContent));
+    if (prefillData.srtContent) {
+      const cleanedPrefill = cleanWatermarks(prefillData.srtContent);
+      setSrtContent(cleanedPrefill);
+      setOriginalSrtContent(cleanedPrefill);
+    }
     onPrefillConsumed?.();
   }, [prefillData, form, onPrefillConsumed, fetchRootFolders]);
 
@@ -295,7 +301,9 @@ export function CreateForm({
       if (latestSrt) {
         const sFile = await loadBlobFile(latestSrt);
         setSrtFile(sFile);
-        setSrtContent(cleanWatermarks(await sFile.text()));
+        const cleanedFolderSrt = cleanWatermarks(await sFile.text());
+        setSrtContent(cleanedFolderSrt);
+        setOriginalSrtContent(cleanedFolderSrt);
         loadedLabels.push(latestSrt.name);
       }
 
@@ -339,8 +347,13 @@ export function CreateForm({
       const newSaywithRef = child(saywithRef, uniqueId);
       setNewId(uniqueId);
 
-      const dataToSave: any = { ...values };
-      dataToSave.template = manualTemplate || values.template;
+      const dataToSave: any = {
+        ...values,
+        name: (values.name ?? "").trim(),
+        template: (manualTemplate || values.template || "").trim(),
+        enabled: Boolean(values.enabled),
+        mute: Boolean(values.mute),
+      };
 
       if (!audioFile) {
         dataToSave.audioUrl = '/default-audio.mp3';
@@ -429,7 +442,8 @@ export function CreateForm({
       }
 
       setUploadStatus("Saving subtitles & database entry...");
-      let finalSrt = srtContent && srtContent.trim() ? srtContent : "1\n00:00:00,000 --> 00:00:05,000\nSayWith";
+      const configuredSrt = srtStudioRef.current ? srtStudioRef.current.getProcessedSrt() : srtContent;
+      let finalSrt = configuredSrt && configuredSrt.trim() ? configuredSrt : "1\n00:00:00,000 --> 00:00:05,000\nSayWith";
       finalSrt = cleanWatermarks(finalSrt);
       dataToSave.srtContent = finalSrt;
 
@@ -487,6 +501,7 @@ export function CreateForm({
       setAudioFile(null);
       setSrtFile(null);
       setSrtContent("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
+      setOriginalSrtContent("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
     } catch (error: any) {
       console.error("Error creating entry:", error);
       toast({
@@ -515,14 +530,17 @@ export function CreateForm({
   return (
     <>
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 pb-24">
           <Card className="border-border">
             <CardHeader>
               <CardTitle>Create New Content</CardTitle>
               <CardDescription>Fill out the form below to add a new multimedia entry to the database.</CardDescription>
             </CardHeader>
-            <CardContent className="p-6 pt-4 space-y-6 pb-24">
-              <div className="space-y-3">
+            <CardContent className="p-4 sm:p-6 pt-4">
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                {/* Column 1 (Wider): Forms, Asset Uploaders, Switches & SRT Editor */}
+                <div className="xl:col-span-8 space-y-5 min-w-0">
+                  <div className="space-y-3">
                 <FormField
                   control={form.control}
                   name="name"
@@ -657,137 +675,158 @@ export function CreateForm({
                 </FormItem>
               </div>
 
-              <div className="space-y-5 border-t border-border pt-4">
-                <h3 className="font-semibold text-sm text-foreground">Media Assets</h3>
-                <div className="space-y-3">
-                  <FileUploader
-                    id="media-file"
-                    label="Media File (Image or Video)"
-                    accept="image/*,video/*"
-                    file={mediaFile}
-                    baseDirectory={activeFolderDir}
-                    onFileSelect={handleMediaFileSelect}
-                  />
-                  {mediaFile && (
-                    <MediaLivePreview
-                      file={mediaFile}
-                      type="media"
-                      srtContent={srtContent}
-                      onClear={() => setMediaFile(null)}
-                      onTrim={isVideoFile(mediaFile) ? () => openTrimmerForExisting("media") : undefined}
-                    />
-                  )}
-                </div>
+                  <div className="space-y-4 border-t border-border pt-4">
+                    <h3 className="font-semibold text-sm text-foreground">Media Assets</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <FileUploader
+                        id="media-file"
+                        label="Media File (Image or Video)"
+                        accept="image/*,video/*"
+                        file={mediaFile}
+                        baseDirectory={activeFolderDir}
+                        onFileSelect={handleMediaFileSelect}
+                      />
 
-                <div className="space-y-3">
-                  <FileUploader
-                    id="audio-file"
-                    label="Audio Track (MP3)"
-                    accept="audio/mpeg,audio/mp3,audio/*"
-                    file={audioFile}
-                    baseDirectory={activeFolderDir}
-                    onFileSelect={handleAudioFileSelect}
-                  />
-                  {audioFile && (
-                    <MediaLivePreview
-                      file={audioFile}
-                      type="audio"
-                      srtContent={srtContent}
-                      onClear={() => setAudioFile(null)}
-                      onTrim={() => openTrimmerForExisting("audio")}
-                    />
-                  )}
-                </div>
+                      <FileUploader
+                        id="audio-file"
+                        label="Audio Track (MP3)"
+                        accept="audio/mpeg,audio/mp3,audio/*"
+                        file={audioFile}
+                        baseDirectory={activeFolderDir}
+                        onFileSelect={handleAudioFileSelect}
+                      />
+                    </div>
 
-                <div className="space-y-3">
-                  <FileUploader
-                    id="srt-file"
-                    label="Subtitles File (.srt or .txt)"
-                    accept=".srt,.txt"
-                    file={srtFile}
-                    baseDirectory={activeFolderDir}
-                    onFileSelect={async (file) => {
-                      setSrtFile(file);
-                      if (file) {
-                        try {
-                          let text = await readFileAsText(file);
-                          text = cleanWatermarks(text);
-                          setSrtContent(text);
-                          toast({ title: "SRT File Loaded", description: `Loaded "${file.name}" into preview & editor.` });
-                        } catch (err: any) {
-                          toast({ variant: "destructive", title: "Failed to read SRT file", description: err.message });
+                    <FileUploader
+                      id="srt-file"
+                      label="Subtitles File (.srt or .txt)"
+                      accept=".srt,.txt"
+                      file={srtFile}
+                      baseDirectory={activeFolderDir}
+                      onFileSelect={async (file) => {
+                        setSrtFile(file);
+                        if (file) {
+                          try {
+                            let text = await readFileAsText(file);
+                            text = cleanWatermarks(text);
+                            setSrtContent(text);
+                            setOriginalSrtContent(text);
+                            toast({ title: "SRT File Loaded", description: `Loaded "${file.name}" into preview & editor.` });
+                          } catch (err: any) {
+                            toast({ variant: "destructive", title: "Failed to read SRT file", description: err.message });
+                          }
                         }
-                      }
-                    }}
-                  />
+                      }}
+                    />
 
-                  {/* Live SRT Preview & Studio */}
-                  <SrtStudio
-                    originalSrt={srtContent}
-                    currentSrt={srtContent}
-                    onSrtChange={setSrtContent}
-                    audioFile={audioFile}
-                    mediaFile={mediaFile}
-                    title="Subtitles Preview & Studio"
-                    description="Live cue stream, inline subtitle editor, and batch timing tools."
-                  />
-                </div>
-              </div>
+                    {/* Live SRT Preview & Studio */}
+                    <SrtStudio
+                      studioRef={srtStudioRef}
+                      originalSrt={originalSrtContent}
+                      currentSrt={srtContent}
+                      onSrtChange={setSrtContent}
+                      audioFile={audioFile}
+                      mediaFile={mediaFile}
+                      title="Subtitles Preview & Studio"
+                      description="Live cue stream, inline subtitle editor, and batch timing tools."
+                    />
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border pt-4">
-                <FormField
-                  control={form.control}
-                  name="enabled"
-                  render={({ field }) => (
-                    <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border border-border p-4 bg-background/50">
-                      <FormControl>
-                        <Checkbox
-                          checked={field.value}
-                          onCheckedChange={field.onChange}
-                        />
-                      </FormControl>
-                      <div className="space-y-1 leading-none">
-                        <FormLabel>Active / Published</FormLabel>
-                        <FormDescription>Toggle to enable public access</FormDescription>
-                      </div>
-                    </FormItem>
-                  )}
-                />
-                {isVideo && (
-                  <FormField
-                    control={form.control}
-                    name="mute"
-                    render={({ field }) => (
-                      <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border border-border p-4 bg-background/50">
-                        <FormControl>
-                          <Checkbox
-                            checked={field.value}
-                            onCheckedChange={field.onChange}
-                          />
-                        </FormControl>
-                        <div className="space-y-1 leading-none">
-                          <FormLabel>Mute Video Audio</FormLabel>
-                          <FormDescription>Play only the uploaded audio track</FormDescription>
-                        </div>
-                      </FormItem>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border pt-4">
+                    <FormField
+                      control={form.control}
+                      name="enabled"
+                      render={({ field }) => (
+                        <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border border-border p-4 bg-background/50">
+                          <FormControl>
+                            <Checkbox
+                              checked={field.value}
+                              onCheckedChange={field.onChange}
+                            />
+                          </FormControl>
+                          <div className="space-y-1 leading-none">
+                            <FormLabel>Active / Published</FormLabel>
+                            <FormDescription>Toggle to enable public access</FormDescription>
+                          </div>
+                        </FormItem>
+                      )}
+                    />
+                    {isVideo && (
+                      <FormField
+                        control={form.control}
+                        name="mute"
+                        render={({ field }) => (
+                          <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border border-border p-4 bg-background/50">
+                            <FormControl>
+                              <Checkbox
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                              />
+                            </FormControl>
+                            <div className="space-y-1 leading-none">
+                              <FormLabel>Mute Video Audio</FormLabel>
+                              <FormDescription>Play only the uploaded audio track</FormDescription>
+                            </div>
+                          </FormItem>
+                        )}
+                      />
                     )}
-                  />
-                )}
+                  </div>
+                </div>
+
+                {/* Column 2 (Smaller): Live Media & Audio Preview Only */}
+                <aside className="xl:col-span-4 space-y-4 min-w-0 xl:sticky xl:top-20">
+                  <div className="rounded-lg border border-border bg-muted/20 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
+                      <h3 className="font-semibold text-sm text-foreground">Live Preview</h3>
+                      <span className="text-[11px] font-mono text-muted-foreground">Preview Only</span>
+                    </div>
+
+                    {!mediaFile && !audioFile ? (
+                      <div className="rounded-md border border-dashed border-border bg-background/40 p-6 text-center text-xs text-muted-foreground">
+                        Upload an image, video, or audio file in the form to preview it here with synced subtitles.
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {mediaFile && (
+                          <MediaLivePreview
+                            file={mediaFile}
+                            type="media"
+                            srtContent={srtContent}
+                            onClear={() => setMediaFile(null)}
+                            onTrim={isVideoFile(mediaFile) ? () => openTrimmerForExisting("media") : undefined}
+                          />
+                        )}
+                        {audioFile && (
+                          <MediaLivePreview
+                            file={audioFile}
+                            type="audio"
+                            srtContent={srtContent}
+                            onClear={() => setAudioFile(null)}
+                            onTrim={() => openTrimmerForExisting("audio")}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </aside>
               </div>
 
               {/* Inline progress removed — popup overlay used instead */}
             </CardContent>
           </Card>
 
-          <div className="fixed bottom-0 left-0 right-0 z-10 bg-background/95 backdrop-blur-sm border-t border-border p-4 md:static md:p-0 md:bg-transparent md:border-0 md:mt-4">
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="w-full bg-accent text-accent-foreground hover:bg-accent/90 gap-2 h-11 text-base font-medium"
-            >
-              {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-              {isLoading ? "Saving Content..." : "Save Content"}
-            </Button>
+          <div className="fixed bottom-0 left-0 right-0 z-20 bg-background/95 backdrop-blur-md border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:px-6 lg:px-8">
+            <div className="w-full flex justify-end">
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="w-full sm:w-auto sm:min-w-[220px] bg-accent text-accent-foreground hover:bg-accent/90 gap-2 h-10 px-6 text-sm font-semibold shadow-md"
+              >
+                {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {isLoading ? "Saving Content..." : "Save Content"}
+              </Button>
+            </div>
           </div>
         </form>
       </Form>

@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { IncomeAnalyticsTab } from "./IncomeAnalyticsTab";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,6 +44,7 @@ import {
   Cloud,
   HardDrive,
   X,
+  TrendingUp,
 } from "lucide-react";
 
 export type ToolResourceKind = "link" | "path" | "note";
@@ -543,7 +546,22 @@ export function ToolsResourcesTab() {
   };
 
   return (
-    <section aria-labelledby="tools-section-heading" className="space-y-6">
+    <Tabs defaultValue="resources" className="w-full space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <TabsList className="bg-muted/60 p-1">
+          <TabsTrigger value="resources" className="gap-2 text-xs sm:text-sm">
+            <Wrench className="h-4 w-4 text-primary" aria-hidden="true" />
+            <span>Tools &amp; Resources</span>
+          </TabsTrigger>
+          <TabsTrigger value="analytics" className="gap-2 text-xs sm:text-sm">
+            <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />
+            <span>Income Analytics &amp; NFC Stock</span>
+          </TabsTrigger>
+        </TabsList>
+      </div>
+
+      <TabsContent value="resources" className="mt-0">
+        <section aria-labelledby="tools-section-heading" className="space-y-6">
       {/* Header & Add/Edit Form Card */}
       <Card className="border-border">
         <CardHeader className="pb-4">
@@ -937,6 +955,12 @@ export function ToolsResourcesTab() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
+        </section>
+      </TabsContent>
+
+      <TabsContent value="analytics" className="mt-0">
+        <IncomeAnalyticsTab />
+      </TabsContent>
+    </Tabs>
   );
 }

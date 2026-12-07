@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Search, QrCode, Trash2, Edit3, RefreshCw, HardDrive, Database, Cloud, Server, ChevronDown, ChevronUp, Copy } from "lucide-react";
 import { LoadingOverlay } from "./LoadingOverlay";
@@ -24,11 +25,11 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import templates from '@/lib/templates.json';
 import type { StorageProvider } from "@/app/page";
-import { SrtStudio } from "./SrtStudio";
+import { SrtStudio, type SrtStudioHandle } from "./SrtStudio";
 import { TemplateCustomizerDialog, type TemplateFontConfig } from "./TemplateCustomizerDialog";
 import { cleanWatermarks } from "@/lib/srt-utils";
 import { deleteStorageFile, deleteStorageEntry } from "@/lib/storageCleanup";
-import { isVideoFile, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
+import { isVideoFile, isVideoUrl, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
 import { useGeneratedBaseUrl } from "@/lib/baseUrlSettings";
 import { StorageUsageDialog, type StorageUsageRecord } from "./StorageUsageDialog";
 
@@ -117,6 +118,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [srtFile, setSrtFile] = useState<File | null>(null);
   const [srtContent, setSrtContent] = useState("");
+  const srtStudioRef = useRef<SrtStudioHandle | null>(null);
   const [manualTemplate, setManualTemplate] = useState("");
   const [fontConfig, setFontConfig] = useState<TemplateFontConfig | null>(null);
   const [trimmerOpen, setTrimmerOpen] = useState(false);
@@ -454,7 +456,8 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
         }
       }
 
-      let finalSrtContent = srtContent.trim() ? srtContent : "1\n00:00:00,000 --> 00:00:05,000\nSayWith";
+      const configuredSrt = srtStudioRef.current ? srtStudioRef.current.getProcessedSrt() : srtContent;
+      let finalSrtContent = configuredSrt.trim() ? configuredSrt : "1\n00:00:00,000 --> 00:00:05,000\nSayWith";
       finalSrtContent = cleanWatermarks(finalSrtContent);
       if (finalSrtContent !== loadedData.srtContent) {
         updates.srtContent = finalSrtContent;
@@ -625,7 +628,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
     return () => observer.disconnect();
   }, [showDirectory, hasMoreEntries, filteredEntries.length, visibleCount]);
 
-  const isVideo = isVideoFile(mediaFile) || Boolean(loadedData?.mediaUrl.match(/\.(mp4|webm|ogg|mov|mkv|avi)/i));
+  const isVideo = isVideoFile(mediaFile) || isVideoUrl(loadedData?.mediaUrl);
 
   return (
     <div className="space-y-6">
@@ -721,9 +724,20 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                             }`}
                         >
                           <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <div className="w-10 h-10 rounded bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border">
-                              {item.mediaUrl?.match(/\.(mp4|webm|ogg)$/i) ? (
-                                <span className="text-xs font-bold text-primary">VIDEO</span>
+                            <div className="relative w-10 h-10 rounded bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border">
+                              {isVideoUrl(item.mediaUrl) ? (
+                                <>
+                                  <video
+                                    src={`${item.mediaUrl}${item.mediaUrl?.includes("#") ? "" : "#t=0.5"}`}
+                                    preload="metadata"
+                                    muted
+                                    playsInline
+                                    className="w-full h-full object-cover pointer-events-none"
+                                  />
+                                  <span className="absolute bottom-0 right-0 rounded-tl bg-black/80 px-1 text-[8px] font-bold text-primary leading-tight">
+                                    VID
+                                  </span>
+                                </>
                               ) : item.mediaUrl ? (
                                 <img src={item.mediaUrl} alt="" className="w-full h-full object-cover" />
                               ) : (
@@ -820,50 +834,72 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
         </CardContent>
       </Card>
 
-      {/* Loaded Form */}
-      {loadedData && (
-        <Card className="border-border">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div className="space-y-1">
-                <CardTitle className="text-xl">Edit: {loadedData.name || id}</CardTitle>
-                <CardDescription>
-                  Unique ID: <code className="text-foreground font-mono">{id}</code> &bull; Storage:{" "}
-                  <strong>{loadedData.storageProvider || "firebase"}</strong>
-                </CardDescription>
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span>Public URL:</span>
-                  <code className="font-mono text-primary break-all">{buildUrl(id)}</code>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-5 w-5 text-muted-foreground hover:text-foreground"
-                    title="Copy generated link"
-                    aria-label="Copy generated public link"
-                    onClick={() => {
-                      if (typeof navigator !== "undefined" && navigator.clipboard) {
-                        navigator.clipboard.writeText(buildUrl(id));
-                        toast({ title: "Copied!", description: "Public link copied to clipboard." });
-                      }
-                    }}
-                  >
-                    <Copy className="h-3 w-3" />
-                  </Button>
+      {/* Edit Record Modal with Fixed Save Footer */}
+      <Dialog
+        open={Boolean(loadedData)}
+        onOpenChange={(open) => {
+          if (!open && !isUpdating) {
+            setLoadedData(null);
+            setId("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-[98vw] w-[98vw] h-[92dvh] p-0 flex flex-col overflow-hidden border-border bg-card">
+          {loadedData && (
+            <>
+              <DialogHeader className="shrink-0 p-6 pb-4 border-b border-border bg-muted/20 pr-12 text-left">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <DialogTitle className="text-xl truncate">
+                      Edit: {loadedData.name || id}
+                    </DialogTitle>
+                    <DialogDescription>
+                      Unique ID: <code className="text-foreground font-mono">{id}</code> &bull; Storage:{" "}
+                      <strong>{loadedData.storageProvider || "firebase"}</strong>
+                    </DialogDescription>
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground pt-0.5">
+                      <span>Public URL:</span>
+                      <code className="font-mono text-primary break-all">{buildUrl(id)}</code>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-5 w-5 text-muted-foreground hover:text-foreground shrink-0"
+                        title="Copy generated link"
+                        aria-label="Copy generated public link"
+                        onClick={() => {
+                          if (typeof navigator !== "undefined" && navigator.clipboard) {
+                            navigator.clipboard.writeText(buildUrl(id));
+                            toast({ title: "Copied!", description: "Public link copied to clipboard." });
+                          }
+                        }}
+                      >
+                        <Copy className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </div>
+                  {onOpenQr && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onOpenQr(id, loadedData.name)}
+                      className="gap-2 shrink-0"
+                    >
+                      <QrCode className="h-4 w-4 text-primary" />
+                      Open in QR Studio
+                    </Button>
+                  )}
                 </div>
-              </div>
-              {onOpenQr && (
-                <Button variant="outline" size="sm" onClick={() => onOpenQr(id, loadedData.name)} className="gap-2">
-                  <QrCode className="h-4 w-4 text-primary" />
-                  Open in QR Studio
-                </Button>
-              )}
-            </div>
-          </CardHeader>
-          <CardContent>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onUpdate)} className="space-y-6">
-                <FormField
+              </DialogHeader>
+
+              <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+                <Form {...form}>
+                  <form id="edit-record-form" onSubmit={form.handleSubmit(onUpdate)}>
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                      {/* Column 1 (Wider): Record Fields, Asset Uploaders, SRT Editor & Switches */}
+                      <div className="xl:col-span-8 space-y-5 min-w-0">
+                        <FormField
                   control={form.control}
                   name="name"
                   render={({ field }) => (
@@ -931,9 +967,9 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                   </FormItem>
                 </div>
 
-                <div className="space-y-5 border-t border-border pt-4">
-                  <h3 className="font-semibold text-sm">Media &amp; Audio Assets</h3>
-                  <div className="space-y-2">
+                <div className="space-y-4 border-t border-border pt-4">
+                  <h3 className="font-semibold text-sm">Media, Audio &amp; Subtitle Assets</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <FileUploader
                       id="media-file-edit"
                       label="Replace Media File"
@@ -941,17 +977,6 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                       file={mediaFile}
                       onFileSelect={handleMediaFileSelect}
                     />
-                    <MediaLivePreview
-                      file={mediaFile}
-                      url={!mediaFile ? loadedData.mediaUrl : null}
-                      type="media"
-                      srtContent={srtContent}
-                      onClear={() => setMediaFile(null)}
-                      onTrim={isVideoFile(mediaFile) ? () => openTrimmerForExisting("media") : undefined}
-                    />
-                  </div>
-
-                  <div className="space-y-2">
                     <FileUploader
                       id="audio-file-edit"
                       label="Replace Audio File"
@@ -959,42 +984,30 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                       file={audioFile}
                       onFileSelect={handleAudioFileSelect}
                     />
-                    <MediaLivePreview
-                      file={audioFile}
-                      url={!audioFile ? loadedData.audioUrl : null}
-                      type="audio"
-                      srtContent={srtContent}
-                      onClear={() => setAudioFile(null)}
-                      onTrim={audioFile ? () => openTrimmerForExisting("audio") : undefined}
-                    />
                   </div>
 
-                  <div className="space-y-2">
-                    <FileUploader
-                      id="srt-file-edit"
-                      label="Upload New SRT File"
-                      accept=".srt,.txt"
-                      file={srtFile}
-                      onFileSelect={async (file) => {
-                        setSrtFile(file);
-                        if (file) {
-                          try {
-                            let text = await readFileAsText(file);
-                            text = cleanWatermarks(text);
-                            setSrtContent(text);
-                            toast({ title: "SRT File Loaded", description: `Loaded "${file.name}" into editor and preview.` });
-                          } catch (err: any) {
-                            toast({ variant: "destructive", title: "Failed to read SRT file", description: err.message });
-                          }
+                  <FileUploader
+                    id="srt-file-edit"
+                    label="Upload New SRT File"
+                    accept=".srt,.txt"
+                    file={srtFile}
+                    onFileSelect={async (file) => {
+                      setSrtFile(file);
+                      if (file) {
+                        try {
+                          let text = await readFileAsText(file);
+                          text = cleanWatermarks(text);
+                          setSrtContent(text);
+                          toast({ title: "SRT File Loaded", description: `Loaded "${file.name}" into editor and preview.` });
+                        } catch (err: any) {
+                          toast({ variant: "destructive", title: "Failed to read SRT file", description: err.message });
                         }
-                      }}
-                    />
-                  </div>
-                </div>
+                      }
+                    }}
+                  />
 
-                {/* In-Browser SRT Subtitle Studio & Preview */}
-                <div className="border-t border-border pt-4">
                   <SrtStudio
+                    studioRef={srtStudioRef}
                     originalSrt={loadedData.srtContent || ""}
                     currentSrt={srtContent}
                     onSrtChange={setSrtContent}
@@ -1042,22 +1055,69 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                     />
                   )}
                 </div>
+                      </div>
+
+                      {/* Column 2 (Smaller): Live Media & Audio Preview Only */}
+                      <aside className="xl:col-span-4 space-y-4 min-w-0 xl:sticky xl:top-0">
+                        <div className="rounded-lg border border-border bg-muted/20 p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
+                            <h3 className="font-semibold text-sm text-foreground">Live Preview</h3>
+                            <span className="text-[11px] font-mono text-muted-foreground">Preview Only</span>
+                          </div>
+
+                          <div className="space-y-3">
+                            <MediaLivePreview
+                              file={mediaFile}
+                              url={!mediaFile ? loadedData.mediaUrl : null}
+                              type="media"
+                              srtContent={srtContent}
+                              onClear={() => setMediaFile(null)}
+                              onTrim={isVideoFile(mediaFile) ? () => openTrimmerForExisting("media") : undefined}
+                            />
+                            <MediaLivePreview
+                              file={audioFile}
+                              url={!audioFile ? loadedData.audioUrl : null}
+                              type="audio"
+                              srtContent={srtContent}
+                              onClear={() => setAudioFile(null)}
+                              onTrim={audioFile ? () => openTrimmerForExisting("audio") : undefined}
+                            />
+                          </div>
+                        </div>
+                      </aside>
+                    </div>
 
                 {/* Inline progress removed — popup overlay used instead */}
+                  </form>
+                </Form>
+              </div>
 
+              <div className="shrink-0 border-t border-border bg-card/95 backdrop-blur-sm px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] flex items-center justify-end gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isUpdating}
+                  onClick={() => {
+                    setLoadedData(null);
+                    setId("");
+                  }}
+                >
+                  Close
+                </Button>
                 <Button
                   type="submit"
+                  form="edit-record-form"
                   disabled={isUpdating}
-                  className="w-full bg-accent text-accent-foreground hover:bg-accent/90 gap-2 h-11 text-base"
+                  className="flex-1 sm:flex-none sm:min-w-[200px] bg-accent text-accent-foreground hover:bg-accent/90 gap-2 h-10 text-sm font-semibold"
                 >
-                  {isUpdating ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : null}
+                  {isUpdating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                   {isUpdating ? "Saving Changes..." : "Update Content"}
                 </Button>
-              </form>
-            </Form>
-          </CardContent>
-        </Card>
-      )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Delete Confirmation Alert */}
       <AlertDialog open={!!itemToDelete} onOpenChange={(open) => !open && setItemToDelete(null)}>

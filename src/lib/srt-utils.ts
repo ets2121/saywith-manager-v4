@@ -129,15 +129,159 @@ export const compileSrt = (cues: SrtCue[]): string => {
 };
 
 export const shiftSrtTime = (cue: SrtCue, shiftInSeconds: number): SrtCue => {
+  const originalDuration = Math.max(0, cue.end - cue.start);
+  const newStart = Math.max(0, cue.start + shiftInSeconds);
+  const minDur = Math.min(0.1, originalDuration);
+  const newEnd = Math.max(newStart + minDur, cue.end + shiftInSeconds);
   return {
     ...cue,
-    start: Math.max(0, cue.start + shiftInSeconds),
-    end: Math.max(0, cue.end + shiftInSeconds),
+    start: newStart,
+    end: newEnd,
   };
 };
 
 export const shiftAllCues = (cues: SrtCue[], shiftInSeconds: number): SrtCue[] => {
   return cues.map(cue => shiftSrtTime(cue, shiftInSeconds));
+};
+
+export interface SplitSrtOptions {
+  maxCharsPerCue?: number;
+  maxDurationSeconds?: number;
+}
+
+const packWordsByMaxChars = (words: string[], maxChars: number): string[][] => {
+  if (words.length === 0) return [];
+  const chunks: string[][] = [];
+  let current: string[] = [];
+  let currentLen = 0;
+
+  for (const word of words) {
+    const nextLen = current.length === 0 ? word.length : currentLen + 1 + word.length;
+    if (current.length > 0 && nextLen > maxChars) {
+      chunks.push(current);
+      current = [word];
+      currentLen = word.length;
+    } else {
+      current.push(word);
+      currentLen = nextLen;
+    }
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+};
+
+const subdivideWordsBalanced = (words: string[], groupCount: number): string[][] => {
+  if (groupCount <= 1 || words.length <= 1) return [words];
+  const groups = Math.min(groupCount, words.length);
+  const totalWeight = words.reduce((sum, w) => sum + Math.max(1, w.length), 0);
+  const targetWeight = totalWeight / groups;
+
+  const result: string[][] = [];
+  let current: string[] = [];
+  let currentWeight = 0;
+
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    const w = Math.max(1, word.length);
+    const remainingWords = words.length - i;
+    const remainingGroupsNeeded = groups - result.length;
+
+    if (
+      current.length > 0 &&
+      remainingGroupsNeeded > 1 &&
+      remainingWords >= remainingGroupsNeeded &&
+      currentWeight + w * 0.5 > targetWeight
+    ) {
+      result.push(current);
+      current = [word];
+      currentWeight = w;
+    } else {
+      current.push(word);
+      currentWeight += w;
+    }
+  }
+  if (current.length > 0) result.push(current);
+  return result;
+};
+
+/**
+ * Splits SRT cues by max characters per cue (without breaking words) and/or
+ * max duration per cue (seconds), keeping exact proportional sync across each cue.
+ */
+export const splitSrtCues = (srtContent: string, options: SplitSrtOptions): string => {
+  const maxChars = options.maxCharsPerCue && options.maxCharsPerCue > 0 ? Math.floor(options.maxCharsPerCue) : 0;
+  const maxDur = options.maxDurationSeconds && options.maxDurationSeconds > 0 ? options.maxDurationSeconds : 0;
+
+  if (!maxChars && !maxDur) return srtContent;
+
+  const originalCues = parseSrt(srtContent);
+  if (originalCues.length === 0) return srtContent;
+
+  const newCues: SrtCue[] = [];
+
+  for (const cue of originalCues) {
+    const words = cue.text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    if (words.length === 0) {
+      newCues.push(cue);
+      continue;
+    }
+
+    const cueDuration = Math.max(0.05, cue.end - cue.start);
+
+    // 1. Word-aware max character split
+    let wordGroups: string[][] = maxChars > 0 ? packWordsByMaxChars(words, maxChars) : [words];
+
+    // 2. Enforce max duration per cue (still word-aware)
+    if (maxDur > 0) {
+      const totalCharsAll = wordGroups.reduce(
+        (sum, g) => sum + Math.max(1, g.join(" ").length),
+        0
+      );
+      const durationBoundedGroups: string[][] = [];
+      for (const group of wordGroups) {
+        const groupChars = Math.max(1, group.join(" ").length);
+        const estimatedDur = (cueDuration * groupChars) / totalCharsAll;
+        if (estimatedDur > maxDur + 0.001 && group.length > 1) {
+          const neededParts = Math.ceil(estimatedDur / maxDur);
+          durationBoundedGroups.push(...subdivideWordsBalanced(group, neededParts));
+        } else {
+          durationBoundedGroups.push(group);
+        }
+      }
+      wordGroups = durationBoundedGroups;
+    }
+
+    if (wordGroups.length <= 1) {
+      newCues.push({
+        ...cue,
+        text: wordGroups[0].join(" "),
+      });
+      continue;
+    }
+
+    // 3. Assign exact gapless timestamps weighted by character count (zero drift)
+    const weights = wordGroups.map((g) => Math.max(1, g.join(" ").length));
+    const totalWeight = weights.reduce((a, b) => a + b, 0);
+    let cursor = cue.start;
+
+    for (let i = 0; i < wordGroups.length; i++) {
+      const isLast = i === wordGroups.length - 1;
+      const segDur = (cueDuration * weights[i]) / totalWeight;
+      const segStart = cursor;
+      const segEnd = isLast ? cue.end : cursor + segDur;
+      cursor = segEnd;
+
+      newCues.push({
+        id: `cue-split-${newCues.length + 1}-${Math.random().toString(36).substring(2, 7)}`,
+        index: newCues.length + 1,
+        start: segStart,
+        end: Math.max(segStart + 0.02, segEnd),
+        text: wordGroups[i].join(" "),
+      });
+    }
+  }
+
+  return compileSrt(newCues);
 };
 
 export const redistributeSrt = (srtContent: string, maxWordsPerCue: number): string => {
