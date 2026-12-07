@@ -833,7 +833,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
           }
         }}
       >
-        <DialogContent className="max-w-4xl w-[95vw] h-[90vh] p-0 flex flex-col overflow-hidden border-border bg-card">
+        <DialogContent className="max-w-6xl w-[96vw] h-[90vh] p-0 flex flex-col overflow-hidden border-border bg-card">
           {loadedData && (
             <>
               <DialogHeader className="shrink-0 p-6 pb-4 border-b border-border bg-muted/20 pr-12 text-left">

@@ -17,7 +17,8 @@ import { LockScreen } from "@/components/LockScreen";
 import { AutoUpdateBanner } from "@/components/AutoUpdateBanner";
 import { Badge } from "@/components/ui/badge";
 import packageJson from "../../package.json";
-import { FilePlus2, Edit, QrCode, Wrench, Factory, Settings, Server, Database, Cloud, HardDrive, Sparkles, Link2, FolderOpen } from "lucide-react";
+import { FilePlus2, Edit, QrCode, Wrench, Factory, Settings, Server, Database, Cloud, HardDrive, Sparkles, Link2, FolderOpen, Volume2, VolumeX } from "lucide-react";
+import { getNotificationVolume, setNotificationVolume, playToastSound } from "@/lib/toastSounds";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -43,11 +44,13 @@ export default function Home() {
   const [urlSettingsOpen, setUrlSettingsOpen] = useState(false);
   const [rootPathSettingsOpen, setRootPathSettingsOpen] = useState(false);
   const [createPrefill, setCreatePrefill] = useState<FactoryTransferPayload | null>(null);
+  const [notifVolume, setNotifVolume] = useState<number>(80);
   const { baseUrl, buildUrl } = useGeneratedBaseUrl();
   const { rootPath } = useRootPath();
 
   useEffect(() => {
     setMounted(true);
+    setNotifVolume(getNotificationVolume());
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker
@@ -116,7 +119,7 @@ export default function Home() {
   return (
     <div className="flex min-h-screen w-full flex-col items-center bg-background text-foreground">
       <AutoUpdateBanner />
-      <main className="flex flex-1 w-full max-w-5xl flex-col items-center justify-start p-4 md:p-8">
+      <main className="flex flex-1 w-full flex-col items-center justify-start px-4 py-4 sm:px-6 md:py-6 lg:px-8">
         <header className="w-full mb-8 text-center relative flex flex-col items-center">
           <div className="w-full flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
@@ -191,6 +194,57 @@ export default function Home() {
                       {rootPath || "Not set yet"}
                     </span>
                   </DropdownMenuItem>
+
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>Notification Sound</DropdownMenuLabel>
+                  <div
+                    className="px-2 py-1.5 space-y-2"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = notifVolume > 0 ? 0 : 80;
+                          setNotificationVolume(next);
+                          setNotifVolume(next);
+                          if (next > 0) playToastSound("success", next);
+                        }}
+                        className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                        title={notifVolume > 0 ? "Mute notifications" : "Unmute notifications"}
+                      >
+                        {notifVolume === 0 ? (
+                          <VolumeX className="h-3.5 w-3.5 text-destructive" />
+                        ) : (
+                          <Volume2 className="h-3.5 w-3.5 text-primary" />
+                        )}
+                        <span className="font-mono">{notifVolume === 0 ? "Muted" : `${notifVolume}%`}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => playToastSound("success", notifVolume)}
+                        className="text-[11px] font-medium text-primary hover:underline"
+                      >
+                        Test
+                      </button>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={notifVolume}
+                      onChange={(e) => {
+                        const v = setNotificationVolume(Number(e.target.value));
+                        setNotifVolume(v);
+                      }}
+                      onMouseUp={() => playToastSound("default", notifVolume)}
+                      onTouchEnd={() => playToastSound("default", notifVolume)}
+                      aria-label="Notification sound volume"
+                      className="w-full h-1.5 accent-primary cursor-pointer"
+                    />
+                  </div>
 
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
