@@ -530,7 +530,7 @@ export function CreateForm({
   return (
     <>
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 pb-24">
           <Card className="border-border">
             <CardHeader>
               <CardTitle>Create New Content</CardTitle>
@@ -796,15 +796,17 @@ export function CreateForm({
             </CardContent>
           </Card>
 
-          <div className="fixed bottom-0 left-0 right-0 z-10 bg-background/95 backdrop-blur-sm border-t border-border p-4 md:static md:p-0 md:bg-transparent md:border-0 md:mt-4">
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="w-full bg-accent text-accent-foreground hover:bg-accent/90 gap-2 h-11 text-base font-medium"
-            >
-              {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-              {isLoading ? "Saving Content..." : "Save Content"}
-            </Button>
+          <div className="fixed bottom-0 left-0 right-0 z-20 bg-background/95 backdrop-blur-md border-t border-border p-3 sm:p-4">
+            <div className="max-w-5xl mx-auto">
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="w-full bg-accent text-accent-foreground hover:bg-accent/90 gap-2 h-11 text-base font-medium shadow-md"
+              >
+                {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
+                {isLoading ? "Saving Content..." : "Save Content"}
+              </Button>
+            </div>
           </div>
         </form>
       </Form>

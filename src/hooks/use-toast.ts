@@ -2,6 +2,7 @@
 
 // Inspired by react-hot-toast library
 import * as React from "react"
+import { playToastSound } from "@/lib/toastSounds"
 
 import type {
   ToastActionElement,
@@ -144,6 +145,8 @@ type Toast = Omit<ToasterToast, "id">
 
 function toast({ ...props }: Toast) {
   const id = genId()
+
+  playToastSound(props.variant)
 
   const update = (props: ToasterToast) =>
     dispatch({

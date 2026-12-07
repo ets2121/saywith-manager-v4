@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Search, QrCode, Trash2, Edit3, RefreshCw, HardDrive, Database, Cloud, Server, ChevronDown, ChevronUp, Copy } from "lucide-react";
 import { LoadingOverlay } from "./LoadingOverlay";
@@ -822,49 +823,68 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
         </CardContent>
       </Card>
 
-      {/* Loaded Form */}
-      {loadedData && (
-        <Card className="border-border">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div className="space-y-1">
-                <CardTitle className="text-xl">Edit: {loadedData.name || id}</CardTitle>
-                <CardDescription>
-                  Unique ID: <code className="text-foreground font-mono">{id}</code> &bull; Storage:{" "}
-                  <strong>{loadedData.storageProvider || "firebase"}</strong>
-                </CardDescription>
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span>Public URL:</span>
-                  <code className="font-mono text-primary break-all">{buildUrl(id)}</code>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-5 w-5 text-muted-foreground hover:text-foreground"
-                    title="Copy generated link"
-                    aria-label="Copy generated public link"
-                    onClick={() => {
-                      if (typeof navigator !== "undefined" && navigator.clipboard) {
-                        navigator.clipboard.writeText(buildUrl(id));
-                        toast({ title: "Copied!", description: "Public link copied to clipboard." });
-                      }
-                    }}
-                  >
-                    <Copy className="h-3 w-3" />
-                  </Button>
+      {/* Edit Record Modal with Fixed Save Footer */}
+      <Dialog
+        open={Boolean(loadedData)}
+        onOpenChange={(open) => {
+          if (!open && !isUpdating) {
+            setLoadedData(null);
+            setId("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-4xl w-[95vw] h-[90vh] p-0 flex flex-col overflow-hidden border-border bg-card">
+          {loadedData && (
+            <>
+              <DialogHeader className="shrink-0 p-6 pb-4 border-b border-border bg-muted/20 pr-12 text-left">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <DialogTitle className="text-xl truncate">
+                      Edit: {loadedData.name || id}
+                    </DialogTitle>
+                    <DialogDescription>
+                      Unique ID: <code className="text-foreground font-mono">{id}</code> &bull; Storage:{" "}
+                      <strong>{loadedData.storageProvider || "firebase"}</strong>
+                    </DialogDescription>
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground pt-0.5">
+                      <span>Public URL:</span>
+                      <code className="font-mono text-primary break-all">{buildUrl(id)}</code>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-5 w-5 text-muted-foreground hover:text-foreground shrink-0"
+                        title="Copy generated link"
+                        aria-label="Copy generated public link"
+                        onClick={() => {
+                          if (typeof navigator !== "undefined" && navigator.clipboard) {
+                            navigator.clipboard.writeText(buildUrl(id));
+                            toast({ title: "Copied!", description: "Public link copied to clipboard." });
+                          }
+                        }}
+                      >
+                        <Copy className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </div>
+                  {onOpenQr && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onOpenQr(id, loadedData.name)}
+                      className="gap-2 shrink-0"
+                    >
+                      <QrCode className="h-4 w-4 text-primary" />
+                      Open in QR Studio
+                    </Button>
+                  )}
                 </div>
-              </div>
-              {onOpenQr && (
-                <Button variant="outline" size="sm" onClick={() => onOpenQr(id, loadedData.name)} className="gap-2">
-                  <QrCode className="h-4 w-4 text-primary" />
-                  Open in QR Studio
-                </Button>
-              )}
-            </div>
-          </CardHeader>
-          <CardContent>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onUpdate)} className="space-y-6">
+              </DialogHeader>
+
+              <div className="flex-1 overflow-y-auto p-6">
+                <Form {...form}>
+                  <form id="edit-record-form" onSubmit={form.handleSubmit(onUpdate)} className="space-y-6">
                 <FormField
                   control={form.control}
                   name="name"
@@ -1047,20 +1067,36 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                 </div>
 
                 {/* Inline progress removed — popup overlay used instead */}
+                  </form>
+                </Form>
+              </div>
 
+              <div className="shrink-0 border-t border-border bg-card/95 backdrop-blur-sm px-6 py-3 flex items-center justify-end gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isUpdating}
+                  onClick={() => {
+                    setLoadedData(null);
+                    setId("");
+                  }}
+                >
+                  Close
+                </Button>
                 <Button
                   type="submit"
+                  form="edit-record-form"
                   disabled={isUpdating}
-                  className="w-full bg-accent text-accent-foreground hover:bg-accent/90 gap-2 h-11 text-base"
+                  className="flex-1 sm:flex-none sm:min-w-[200px] bg-accent text-accent-foreground hover:bg-accent/90 gap-2 h-10 text-sm font-semibold"
                 >
-                  {isUpdating ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : null}
+                  {isUpdating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                   {isUpdating ? "Saving Changes..." : "Update Content"}
                 </Button>
-              </form>
-            </Form>
-          </CardContent>
-        </Card>
-      )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Delete Confirmation Alert */}
       <AlertDialog open={!!itemToDelete} onOpenChange={(open) => !open && setItemToDelete(null)}>
