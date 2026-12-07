@@ -11,10 +11,10 @@
         ".write": "auth != null && auth.token.admin === true",
         ".validate": "newData.hasChildren(['name', 'template', 'enabled', 'mute'])",
         "name": {
-          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200"
+          ".validate": "newData.isString() && newData.val().length <= 200"
         },
         "template": {
-          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+          ".validate": "newData.isString() && newData.val().length <= 100"
         },
         "enabled": {
           ".validate": "newData.isBoolean()"
@@ -23,10 +23,10 @@
           ".validate": "newData.isBoolean()"
         },
         "mediaUrl": {
-          ".validate": "newData.isString() && newData.val().length <= 2048"
+          ".validate": "newData.isString() && newData.val().length <= 4096"
         },
         "audioUrl": {
-          ".validate": "newData.isString() && newData.val().length <= 2048"
+          ".validate": "newData.isString() && newData.val().length <= 4096"
         },
         "srtContent": {
           ".validate": "newData.isString() && newData.val().length <= 500000"

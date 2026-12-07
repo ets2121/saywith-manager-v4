@@ -339,8 +339,13 @@ export function CreateForm({
       const newSaywithRef = child(saywithRef, uniqueId);
       setNewId(uniqueId);
 
-      const dataToSave: any = { ...values };
-      dataToSave.template = manualTemplate || values.template;
+      const dataToSave: any = {
+        ...values,
+        name: (values.name ?? "").trim(),
+        template: (manualTemplate || values.template || "").trim(),
+        enabled: Boolean(values.enabled),
+        mute: Boolean(values.mute),
+      };
 
       if (!audioFile) {
         dataToSave.audioUrl = '/default-audio.mp3';
