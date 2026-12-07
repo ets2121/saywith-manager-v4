@@ -33,6 +33,16 @@ export function isVideoFile(file: File | null | undefined): boolean {
   return file.type.startsWith("video/") || VIDEO_EXT_RE.test(file.name || "");
 }
 
+export function isVideoUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url, "http://localhost");
+    const decodedPath = decodeURIComponent(parsed.pathname);
+    if (VIDEO_EXT_RE.test(decodedPath)) return true;
+  } catch {}
+  return /\.(mp4|mov|avi|webm|mkv|m4v|3gp|wmv|flv|mpeg|mpg|ts)(\?|#|$)/i.test(url);
+}
+
 export function isAudioFile(file: File | null | undefined): boolean {
   if (!file) return false;
   return file.type.startsWith("audio/") || AUDIO_EXT_RE.test(file.name || "");

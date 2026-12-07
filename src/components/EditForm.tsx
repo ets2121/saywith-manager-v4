@@ -29,7 +29,7 @@ import { SrtStudio, type SrtStudioHandle } from "./SrtStudio";
 import { TemplateCustomizerDialog, type TemplateFontConfig } from "./TemplateCustomizerDialog";
 import { cleanWatermarks } from "@/lib/srt-utils";
 import { deleteStorageFile, deleteStorageEntry } from "@/lib/storageCleanup";
-import { isVideoFile, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
+import { isVideoFile, isVideoUrl, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
 import { useGeneratedBaseUrl } from "@/lib/baseUrlSettings";
 import { StorageUsageDialog, type StorageUsageRecord } from "./StorageUsageDialog";
 
@@ -628,7 +628,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
     return () => observer.disconnect();
   }, [showDirectory, hasMoreEntries, filteredEntries.length, visibleCount]);
 
-  const isVideo = isVideoFile(mediaFile) || Boolean(loadedData?.mediaUrl.match(/\.(mp4|webm|ogg|mov|mkv|avi)/i));
+  const isVideo = isVideoFile(mediaFile) || isVideoUrl(loadedData?.mediaUrl);
 
   return (
     <div className="space-y-6">
@@ -724,9 +724,20 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                             }`}
                         >
                           <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <div className="w-10 h-10 rounded bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border">
-                              {item.mediaUrl?.match(/\.(mp4|webm|ogg)$/i) ? (
-                                <span className="text-xs font-bold text-primary">VIDEO</span>
+                            <div className="relative w-10 h-10 rounded bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border">
+                              {isVideoUrl(item.mediaUrl) ? (
+                                <>
+                                  <video
+                                    src={`${item.mediaUrl}${item.mediaUrl?.includes("#") ? "" : "#t=0.5"}`}
+                                    preload="metadata"
+                                    muted
+                                    playsInline
+                                    className="w-full h-full object-cover pointer-events-none"
+                                  />
+                                  <span className="absolute bottom-0 right-0 rounded-tl bg-black/80 px-1 text-[8px] font-bold text-primary leading-tight">
+                                    VID
+                                  </span>
+                                </>
                               ) : item.mediaUrl ? (
                                 <img src={item.mediaUrl} alt="" className="w-full h-full object-cover" />
                               ) : (
