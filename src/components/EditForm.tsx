@@ -24,7 +24,7 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import templates from '@/lib/templates.json';
 import type { StorageProvider } from "@/app/page";
-import { SrtStudio } from "./SrtStudio";
+import { SrtStudio, type SrtStudioHandle } from "./SrtStudio";
 import { TemplateCustomizerDialog, type TemplateFontConfig } from "./TemplateCustomizerDialog";
 import { cleanWatermarks } from "@/lib/srt-utils";
 import { deleteStorageFile, deleteStorageEntry } from "@/lib/storageCleanup";
@@ -117,6 +117,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [srtFile, setSrtFile] = useState<File | null>(null);
   const [srtContent, setSrtContent] = useState("");
+  const srtStudioRef = useRef<SrtStudioHandle | null>(null);
   const [manualTemplate, setManualTemplate] = useState("");
   const [fontConfig, setFontConfig] = useState<TemplateFontConfig | null>(null);
   const [trimmerOpen, setTrimmerOpen] = useState(false);
@@ -454,7 +455,8 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
         }
       }
 
-      let finalSrtContent = srtContent.trim() ? srtContent : "1\n00:00:00,000 --> 00:00:05,000\nSayWith";
+      const configuredSrt = srtStudioRef.current ? srtStudioRef.current.getProcessedSrt() : srtContent;
+      let finalSrtContent = configuredSrt.trim() ? configuredSrt : "1\n00:00:00,000 --> 00:00:05,000\nSayWith";
       finalSrtContent = cleanWatermarks(finalSrtContent);
       if (finalSrtContent !== loadedData.srtContent) {
         updates.srtContent = finalSrtContent;
@@ -995,6 +997,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                 {/* In-Browser SRT Subtitle Studio & Preview */}
                 <div className="border-t border-border pt-4">
                   <SrtStudio
+                    studioRef={srtStudioRef}
                     originalSrt={loadedData.srtContent || ""}
                     currentSrt={srtContent}
                     onSrtChange={setSrtContent}

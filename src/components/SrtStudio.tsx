@@ -1,18 +1,20 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useImperativeHandle } from "react";
 import {
   parseSrt,
   compileSrt,
   shiftSrtTime,
   shiftAllCues,
   redistributeSrt,
+  splitSrtCues,
   validateSrt,
   cleanWatermarks,
   secondsToTime,
   timeToSeconds,
   SrtCue,
 } from "@/lib/srt-utils";
+import { Checkbox } from "./ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -71,6 +73,11 @@ function ListOrderedIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
+export interface SrtStudioHandle {
+  getProcessedSrt: () => string;
+  hasPendingTools: () => boolean;
+}
+
 export interface SrtStudioProps {
   originalSrt?: string;
   currentSrt: string;
@@ -81,6 +88,7 @@ export interface SrtStudioProps {
   audioUrl?: string | null;
   mediaFile?: File | null;
   mediaUrl?: string | null;
+  studioRef?: React.Ref<SrtStudioHandle>;
 }
 
 export function SrtStudio({
@@ -93,6 +101,7 @@ export function SrtStudio({
   audioUrl = null,
   mediaFile = null,
   mediaUrl = null,
+  studioRef,
 }: SrtStudioProps) {
   const { toast } = useToast();
 
@@ -104,6 +113,12 @@ export function SrtStudio({
 
   // Batch tools state
   const [timeShiftMs, setTimeShiftMs] = useState("500");
+  const [appliedShiftMs, setAppliedShiftMs] = useState(0);
+  const [useMaxChars, setUseMaxChars] = useState(false);
+  const [maxCharsPerCue, setMaxCharsPerCue] = useState("42");
+  const [useMaxDuration, setUseMaxDuration] = useState(false);
+  const [maxDurationSec, setMaxDurationSec] = useState("3.5");
+  const [splitDirty, setSplitDirty] = useState(false);
   const [findText, setFindText] = useState("");
   const [replaceText, setReplaceText] = useState("");
   const [wordsPerCue, setWordsPerCue] = useState("5");
@@ -324,38 +339,124 @@ export function SrtStudio({
     toast({ title: "Downloaded", description: "SRT file downloaded." });
   };
 
-  // Reset to original
+  // Reset to original SRT & default timing tool settings
   const handleReset = () => {
-    if (originalSrt) {
+    setIsPlayingSim(false);
+    seekSimulation(0);
+    setTimeShiftMs("500");
+    setAppliedShiftMs(0);
+    setUseMaxChars(false);
+    setMaxCharsPerCue("42");
+    setUseMaxDuration(false);
+    setMaxDurationSec("3.5");
+    setSplitDirty(false);
+    setWordsPerCue("5");
+    setFindText("");
+    setReplaceText("");
+
+    if (originalSrt && originalSrt.trim()) {
       onSrtChange(originalSrt);
-      toast({ title: "Reset", description: "Restored to original SRT content." });
+      toast({ title: "Reset to Default", description: "Restored original SRT & reset timing tools to defaults." });
     } else {
       onSrtChange("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
-      toast({ title: "Reset", description: "Reset to default placeholder cue." });
+      toast({ title: "Reset to Default", description: "Reset to default placeholder cue & default settings." });
     }
   };
 
   // Shift all cues
   const applyTimeShift = (direction: "add" | "subtract") => {
-    const shiftMs = Math.abs(parseFloat(timeShiftMs));
+    const parsedShift = parseFloat(timeShiftMs);
+    const shiftMs = Math.abs(parsedShift);
     if (isNaN(shiftMs) || shiftMs === 0) {
-      toast({ variant: "destructive", title: "Invalid shift", description: "Please enter a valid millisecond number." });
+      toast({ variant: "destructive", title: "Invalid shift", description: "Please enter a non-zero millisecond number." });
       return;
     }
-    const shiftSeconds = direction === "add" ? shiftMs / 1000 : -shiftMs / 1000;
+    const deltaMs = direction === "add" ? shiftMs : -shiftMs;
+    const shiftSeconds = deltaMs / 1000;
     try {
       const parsed = parseSrt(currentSrt);
+      if (parsed.length === 0) {
+        toast({ variant: "destructive", title: "No Cues Found", description: "Add or load valid SRT cues before shifting." });
+        return;
+      }
       const shifted = shiftAllCues(parsed, shiftSeconds);
       const compiled = compileSrt(shifted);
       onSrtChange(compiled);
+      setAppliedShiftMs((prev) => prev + deltaMs);
       toast({
         title: "Timing Shifted",
-        description: `${direction === "add" ? "Advanced" : "Delayed"} all cues by ${shiftMs}ms.`,
+        description: `${direction === "add" ? "Delayed" : "Pulled earlier"} all ${parsed.length} cue(s) by ${shiftMs}ms.`,
       });
     } catch (e: any) {
       toast({ variant: "destructive", title: "Shift Error", description: e.message });
     }
   };
+
+  const computeSplitSrt = (sourceSrt: string): string => {
+    const chars = useMaxChars ? parseInt(maxCharsPerCue, 10) : 0;
+    const dur = useMaxDuration ? parseFloat(maxDurationSec) : 0;
+    if ((!chars || isNaN(chars) || chars <= 0) && (!dur || isNaN(dur) || dur <= 0)) {
+      return sourceSrt;
+    }
+    return splitSrtCues(sourceSrt, {
+      maxCharsPerCue: chars > 0 ? chars : undefined,
+      maxDurationSeconds: dur > 0 ? dur : undefined,
+    });
+  };
+
+  const handleApplyCharDurationSplit = () => {
+    const chars = useMaxChars ? parseInt(maxCharsPerCue, 10) : 0;
+    const dur = useMaxDuration ? parseFloat(maxDurationSec) : 0;
+
+    if (!useMaxChars && !useMaxDuration) {
+      toast({
+        variant: "destructive",
+        title: "No Split Rule Enabled",
+        description: "Enable Max Characters per Cue and/or Max Duration first.",
+      });
+      return;
+    }
+    if (useMaxChars && (isNaN(chars) || chars < 5)) {
+      toast({ variant: "destructive", title: "Invalid Max Characters", description: "Enter at least 5 characters per cue." });
+      return;
+    }
+    if (useMaxDuration && (isNaN(dur) || dur < 0.3)) {
+      toast({ variant: "destructive", title: "Invalid Max Duration", description: "Enter at least 0.3 seconds per cue." });
+      return;
+    }
+
+    try {
+      const updated = computeSplitSrt(currentSrt);
+      onSrtChange(updated);
+      setSplitDirty(false);
+      const nextCount = parseSrt(updated).length;
+      toast({
+        title: "Subtitles Split & Synced",
+        description: `Applied word-aware rules across ${nextCount} cue(s) with synced timestamps.`,
+      });
+    } catch (e: any) {
+      toast({ variant: "destructive", title: "Split Error", description: e.message });
+    }
+  };
+
+  useImperativeHandle(
+    studioRef,
+    () => ({
+      hasPendingTools: () => splitDirty && (useMaxChars || useMaxDuration),
+      getProcessedSrt: () => {
+        if (splitDirty && (useMaxChars || useMaxDuration)) {
+          const processed = computeSplitSrt(currentSrt);
+          if (processed !== currentSrt) {
+            onSrtChange(processed);
+          }
+          setSplitDirty(false);
+          return processed;
+        }
+        return currentSrt;
+      },
+    }),
+    [currentSrt, splitDirty, useMaxChars, maxCharsPerCue, useMaxDuration, maxDurationSec, onSrtChange]
+  );
 
   // Find & Replace
   const handleFindAndReplace = () => {
@@ -364,7 +465,8 @@ export function SrtStudio({
       return;
     }
     try {
-      const regex = new RegExp(findText, "gi");
+      const escaped = findText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(escaped, "gi");
       const updated = currentSrt.replace(regex, replaceText);
       onSrtChange(updated);
       toast({ title: "Replaced", description: `Replaced occurrences of "${findText}" with "${replaceText}".` });
@@ -1003,22 +1105,29 @@ export function SrtStudio({
           <TabsContent value="tools" className="mt-4 space-y-4">
             {/* Global Time Shift */}
             <div className="p-3.5 rounded-lg border border-border bg-background/50 space-y-2.5">
-              <Label className="text-xs font-semibold flex items-center gap-1.5">
-                <Clock className="h-3.5 w-3.5 text-primary" /> Global Time Shift
-              </Label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label className="text-xs font-semibold flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 text-primary" /> Global Time Shift
+                </Label>
+                <Badge variant="outline" className="text-[10px] font-mono">
+                  Applied Shift: {appliedShiftMs > 0 ? `+${appliedShiftMs}ms` : `${appliedShiftMs}ms`}
+                </Badge>
+              </div>
               <p className="text-xs text-muted-foreground">
-                Shift all subtitle cues forward or backward in time simultaneously.
+                Shift all subtitle cues later (+ms) or earlier (-ms) while keeping cue durations intact.
               </p>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <Input
                   type="number"
+                  min={1}
+                  step={50}
                   value={timeShiftMs}
                   onChange={(e) => setTimeShiftMs(e.target.value)}
                   placeholder="500"
-                  className="h-8 text-xs font-mono sm:w-44"
+                  className="h-8 text-xs font-mono sm:w-36"
                 />
                 <span className="text-xs text-muted-foreground self-center hidden sm:inline">ms</span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     size="sm"
@@ -1026,7 +1135,7 @@ export function SrtStudio({
                     onClick={() => applyTimeShift("add")}
                     className="h-8 text-xs"
                   >
-                    + Advance (+{timeShiftMs}ms)
+                    + Delay Later (+{Math.abs(parseFloat(timeShiftMs) || 0)}ms)
                   </Button>
                   <Button
                     type="button"
@@ -1035,9 +1144,170 @@ export function SrtStudio({
                     onClick={() => applyTimeShift("subtract")}
                     className="h-8 text-xs"
                   >
-                    - Delay (-{timeShiftMs}ms)
+                    - Pull Earlier (-{Math.abs(parseFloat(timeShiftMs) || 0)}ms)
                   </Button>
                 </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[11px] text-muted-foreground">Quick ms:</span>
+                {["100", "250", "500", "1000"].map((preset) => (
+                  <Button
+                    key={preset}
+                    type="button"
+                    variant={timeShiftMs === preset ? "secondary" : "ghost"}
+                    size="sm"
+                    onClick={() => setTimeShiftMs(preset)}
+                    className="h-6 px-2 text-[11px] font-mono"
+                  >
+                    {preset}ms
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            {/* Word-Aware Max Characters & Max Duration Splitter */}
+            <div className="p-3.5 rounded-lg border border-primary/30 bg-primary/5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label className="text-xs font-semibold flex items-center gap-1.5">
+                  <Sliders className="h-3.5 w-3.5 text-primary" /> Smart Cue Split (Word-Aware &amp; Synced)
+                </Label>
+                {splitDirty && (useMaxChars || useMaxDuration) ? (
+                  <Badge className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px]">
+                    Pending (Auto-applies on Save)
+                  </Badge>
+                ) : (useMaxChars || useMaxDuration) ? (
+                  <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px]">
+                    Applied
+                  </Badge>
+                ) : null}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Splits long cues into multiple cues without ever breaking words, distributing timestamps proportionally so audio stays 100% synced.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Max Characters per Cue */}
+                <div className="rounded-md border border-border bg-background/70 p-2.5 space-y-2">
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="enable-max-chars"
+                      checked={useMaxChars}
+                      onCheckedChange={(checked) => {
+                        setUseMaxChars(Boolean(checked));
+                        setSplitDirty(true);
+                      }}
+                    />
+                    <Label htmlFor="enable-max-chars" className="text-xs font-medium cursor-pointer">
+                      Max Characters per Cue
+                    </Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      min={5}
+                      max={200}
+                      value={maxCharsPerCue}
+                      onChange={(e) => {
+                        setMaxCharsPerCue(e.target.value);
+                        setUseMaxChars(true);
+                        setSplitDirty(true);
+                      }}
+                      className="h-8 text-xs font-mono"
+                    />
+                    <span className="text-[11px] text-muted-foreground shrink-0">chars</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {["24", "32", "42"].map((preset) => (
+                      <Button
+                        key={preset}
+                        type="button"
+                        variant={useMaxChars && maxCharsPerCue === preset ? "secondary" : "ghost"}
+                        size="sm"
+                        onClick={() => {
+                          setMaxCharsPerCue(preset);
+                          setUseMaxChars(true);
+                          setSplitDirty(true);
+                        }}
+                        className="h-6 px-2 text-[10px] font-mono"
+                      >
+                        {preset}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Max Duration per Cue */}
+                <div className="rounded-md border border-border bg-background/70 p-2.5 space-y-2">
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="enable-max-dur"
+                      checked={useMaxDuration}
+                      onCheckedChange={(checked) => {
+                        setUseMaxDuration(Boolean(checked));
+                        setSplitDirty(true);
+                      }}
+                    />
+                    <Label htmlFor="enable-max-dur" className="text-xs font-medium cursor-pointer">
+                      Max Duration per Cue
+                    </Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      min={0.3}
+                      max={30}
+                      step={0.1}
+                      value={maxDurationSec}
+                      onChange={(e) => {
+                        setMaxDurationSec(e.target.value);
+                        setUseMaxDuration(true);
+                        setSplitDirty(true);
+                      }}
+                      className="h-8 text-xs font-mono"
+                    />
+                    <span className="text-[11px] text-muted-foreground shrink-0">sec</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {["2.0", "3.0", "4.0"].map((preset) => (
+                      <Button
+                        key={preset}
+                        type="button"
+                        variant={useMaxDuration && maxDurationSec === preset ? "secondary" : "ghost"}
+                        size="sm"
+                        onClick={() => {
+                          setMaxDurationSec(preset);
+                          setUseMaxDuration(true);
+                          setSplitDirty(true);
+                        }}
+                        className="h-6 px-2 text-[10px] font-mono"
+                      >
+                        {preset}s
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleApplyCharDurationSplit}
+                  className="h-8 text-xs gap-1.5 flex-1 bg-primary text-primary-foreground"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  Apply Split &amp; Sync Rules
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleReset}
+                  className="h-8 text-xs gap-1.5"
+                >
+                  <Undo2 className="h-3.5 w-3.5" />
+                  Reset to Default
+                </Button>
               </div>
             </div>
 
@@ -1071,13 +1341,13 @@ export function SrtStudio({
               </Button>
             </div>
 
-            {/* Auto Redistribute */}
+            {/* Auto Redistribute by Word Count */}
             <div className="p-3.5 rounded-lg border border-border bg-background/50 space-y-2.5">
               <Label className="text-xs font-semibold flex items-center gap-1.5">
-                <Pilcrow className="h-3.5 w-3.5 text-primary" /> Redistribute Subtitle Cues
+                <Pilcrow className="h-3.5 w-3.5 text-primary" /> Redistribute by Word Count
               </Label>
               <p className="text-xs text-muted-foreground">
-                Splits dense subtitle cues into shorter, more readable segments with proportional duration.
+                Splits dense subtitle cues by maximum words per cue with proportional duration.
               </p>
               <div className="flex items-center gap-2">
                 <Input

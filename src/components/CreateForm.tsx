@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -20,7 +20,7 @@ import { LoadingOverlay } from "./LoadingOverlay";
 import { FileUploader } from "./FileUploader";
 import { MediaLivePreview } from "./MediaLivePreview";
 import { MediaTrimmerDialog } from "./MediaTrimmerDialog";
-import { SrtStudio } from "./SrtStudio";
+import { SrtStudio, type SrtStudioHandle } from "./SrtStudio";
 import { TemplateCustomizerDialog, type TemplateFontConfig } from "./TemplateCustomizerDialog";
 import { cleanWatermarks } from "@/lib/srt-utils";
 import { isVideoFile, isAudioFile, formatBytes } from "@/lib/clientMediaTrimmer";
@@ -108,6 +108,8 @@ export function CreateForm({
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [srtFile, setSrtFile] = useState<File | null>(null);
   const [srtContent, setSrtContent] = useState<string>("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
+  const [originalSrtContent, setOriginalSrtContent] = useState<string>("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
+  const srtStudioRef = useRef<SrtStudioHandle | null>(null);
   const [manualTemplate, setManualTemplate] = useState("");
   const [fontConfig, setFontConfig] = useState<TemplateFontConfig | null>(null);
   const [trimmerOpen, setTrimmerOpen] = useState(false);
@@ -236,7 +238,11 @@ export function CreateForm({
     if (prefillData.mediaFile) setMediaFile(prefillData.mediaFile);
     if (prefillData.audioFile) setAudioFile(prefillData.audioFile);
     if (prefillData.srtFile) setSrtFile(prefillData.srtFile);
-    if (prefillData.srtContent) setSrtContent(cleanWatermarks(prefillData.srtContent));
+    if (prefillData.srtContent) {
+      const cleanedPrefill = cleanWatermarks(prefillData.srtContent);
+      setSrtContent(cleanedPrefill);
+      setOriginalSrtContent(cleanedPrefill);
+    }
     onPrefillConsumed?.();
   }, [prefillData, form, onPrefillConsumed, fetchRootFolders]);
 
@@ -295,7 +301,9 @@ export function CreateForm({
       if (latestSrt) {
         const sFile = await loadBlobFile(latestSrt);
         setSrtFile(sFile);
-        setSrtContent(cleanWatermarks(await sFile.text()));
+        const cleanedFolderSrt = cleanWatermarks(await sFile.text());
+        setSrtContent(cleanedFolderSrt);
+        setOriginalSrtContent(cleanedFolderSrt);
         loadedLabels.push(latestSrt.name);
       }
 
@@ -434,7 +442,8 @@ export function CreateForm({
       }
 
       setUploadStatus("Saving subtitles & database entry...");
-      let finalSrt = srtContent && srtContent.trim() ? srtContent : "1\n00:00:00,000 --> 00:00:05,000\nSayWith";
+      const configuredSrt = srtStudioRef.current ? srtStudioRef.current.getProcessedSrt() : srtContent;
+      let finalSrt = configuredSrt && configuredSrt.trim() ? configuredSrt : "1\n00:00:00,000 --> 00:00:05,000\nSayWith";
       finalSrt = cleanWatermarks(finalSrt);
       dataToSave.srtContent = finalSrt;
 
@@ -492,6 +501,7 @@ export function CreateForm({
       setAudioFile(null);
       setSrtFile(null);
       setSrtContent("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
+      setOriginalSrtContent("1\n00:00:00,000 --> 00:00:05,000\nSayWith");
     } catch (error: any) {
       console.error("Error creating entry:", error);
       toast({
@@ -718,6 +728,7 @@ export function CreateForm({
                           let text = await readFileAsText(file);
                           text = cleanWatermarks(text);
                           setSrtContent(text);
+                          setOriginalSrtContent(text);
                           toast({ title: "SRT File Loaded", description: `Loaded "${file.name}" into preview & editor.` });
                         } catch (err: any) {
                           toast({ variant: "destructive", title: "Failed to read SRT file", description: err.message });
@@ -728,7 +739,8 @@ export function CreateForm({
 
                   {/* Live SRT Preview & Studio */}
                   <SrtStudio
-                    originalSrt={srtContent}
+                    studioRef={srtStudioRef}
+                    originalSrt={originalSrtContent}
                     currentSrt={srtContent}
                     onSrtChange={setSrtContent}
                     audioFile={audioFile}
