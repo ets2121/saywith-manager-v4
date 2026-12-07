@@ -833,7 +833,7 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
           }
         }}
       >
-        <DialogContent className="max-w-6xl w-[96vw] h-[90vh] p-0 flex flex-col overflow-hidden border-border bg-card">
+        <DialogContent className="max-w-[98vw] w-[98vw] h-[92dvh] p-0 flex flex-col overflow-hidden border-border bg-card">
           {loadedData && (
             <>
               <DialogHeader className="shrink-0 p-6 pb-4 border-b border-border bg-muted/20 pr-12 text-left">
@@ -882,10 +882,13 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                 </div>
               </DialogHeader>
 
-              <div className="flex-1 overflow-y-auto p-6">
+              <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
                 <Form {...form}>
-                  <form id="edit-record-form" onSubmit={form.handleSubmit(onUpdate)} className="space-y-6">
-                <FormField
+                  <form id="edit-record-form" onSubmit={form.handleSubmit(onUpdate)}>
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                      {/* Left Column: Record Fields, Visibility & Media/Audio */}
+                      <div className="xl:col-span-5 space-y-5 min-w-0">
+                        <FormField
                   control={form.control}
                   name="name"
                   render={({ field }) => (
@@ -990,44 +993,6 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                       onTrim={audioFile ? () => openTrimmerForExisting("audio") : undefined}
                     />
                   </div>
-
-                  <div className="space-y-2">
-                    <FileUploader
-                      id="srt-file-edit"
-                      label="Upload New SRT File"
-                      accept=".srt,.txt"
-                      file={srtFile}
-                      onFileSelect={async (file) => {
-                        setSrtFile(file);
-                        if (file) {
-                          try {
-                            let text = await readFileAsText(file);
-                            text = cleanWatermarks(text);
-                            setSrtContent(text);
-                            toast({ title: "SRT File Loaded", description: `Loaded "${file.name}" into editor and preview.` });
-                          } catch (err: any) {
-                            toast({ variant: "destructive", title: "Failed to read SRT file", description: err.message });
-                          }
-                        }
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {/* In-Browser SRT Subtitle Studio & Preview */}
-                <div className="border-t border-border pt-4">
-                  <SrtStudio
-                    studioRef={srtStudioRef}
-                    originalSrt={loadedData.srtContent || ""}
-                    currentSrt={srtContent}
-                    onSrtChange={setSrtContent}
-                    audioFile={audioFile}
-                    audioUrl={!audioFile ? loadedData.audioUrl : null}
-                    mediaFile={mediaFile}
-                    mediaUrl={!mediaFile ? loadedData.mediaUrl : null}
-                    title="Subtitles (SRT) Preview & Studio"
-                    description="Live cue stream, interactive cue editor, batch timing tools, or raw SRT editing."
-                  />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border pt-4">
@@ -1065,13 +1030,51 @@ export function EditForm({ onOpenQr }: { onOpenQr?: (id: string, contentName?: s
                     />
                   )}
                 </div>
+                      </div>
+
+                      {/* Right Column: Subtitles Upload & Studio */}
+                      <div className="xl:col-span-7 space-y-4 min-w-0">
+                        <FileUploader
+                          id="srt-file-edit"
+                          label="Upload New SRT File"
+                          accept=".srt,.txt"
+                          file={srtFile}
+                          onFileSelect={async (file) => {
+                            setSrtFile(file);
+                            if (file) {
+                              try {
+                                let text = await readFileAsText(file);
+                                text = cleanWatermarks(text);
+                                setSrtContent(text);
+                                toast({ title: "SRT File Loaded", description: `Loaded "${file.name}" into editor and preview.` });
+                              } catch (err: any) {
+                                toast({ variant: "destructive", title: "Failed to read SRT file", description: err.message });
+                              }
+                            }
+                          }}
+                        />
+
+                        <SrtStudio
+                          studioRef={srtStudioRef}
+                          originalSrt={loadedData.srtContent || ""}
+                          currentSrt={srtContent}
+                          onSrtChange={setSrtContent}
+                          audioFile={audioFile}
+                          audioUrl={!audioFile ? loadedData.audioUrl : null}
+                          mediaFile={mediaFile}
+                          mediaUrl={!mediaFile ? loadedData.mediaUrl : null}
+                          title="Subtitles (SRT) Preview & Studio"
+                          description="Live cue stream, interactive cue editor, batch timing tools, or raw SRT editing."
+                        />
+                      </div>
+                    </div>
 
                 {/* Inline progress removed — popup overlay used instead */}
                   </form>
                 </Form>
               </div>
 
-              <div className="shrink-0 border-t border-border bg-card/95 backdrop-blur-sm px-6 py-3 flex items-center justify-end gap-3">
+              <div className="shrink-0 border-t border-border bg-card/95 backdrop-blur-sm px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] flex items-center justify-end gap-3">
                 <Button
                   type="button"
                   variant="outline"

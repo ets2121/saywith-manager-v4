@@ -536,8 +536,11 @@ export function CreateForm({
               <CardTitle>Create New Content</CardTitle>
               <CardDescription>Fill out the form below to add a new multimedia entry to the database.</CardDescription>
             </CardHeader>
-            <CardContent className="p-6 pt-4 space-y-6 pb-24">
-              <div className="space-y-3">
+            <CardContent className="p-4 sm:p-6 pt-4">
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                {/* Left Column: Details, Switches & Media/Audio Upload + Previews */}
+                <div className="xl:col-span-5 space-y-5 min-w-0">
+                  <div className="space-y-3">
                 <FormField
                   control={form.control}
                   name="name"
@@ -672,49 +675,93 @@ export function CreateForm({
                 </FormItem>
               </div>
 
-              <div className="space-y-5 border-t border-border pt-4">
-                <h3 className="font-semibold text-sm text-foreground">Media Assets</h3>
-                <div className="space-y-3">
-                  <FileUploader
-                    id="media-file"
-                    label="Media File (Image or Video)"
-                    accept="image/*,video/*"
-                    file={mediaFile}
-                    baseDirectory={activeFolderDir}
-                    onFileSelect={handleMediaFileSelect}
-                  />
-                  {mediaFile && (
-                    <MediaLivePreview
-                      file={mediaFile}
-                      type="media"
-                      srtContent={srtContent}
-                      onClear={() => setMediaFile(null)}
-                      onTrim={isVideoFile(mediaFile) ? () => openTrimmerForExisting("media") : undefined}
+                  <div className="space-y-4 border-t border-border pt-4">
+                    <h3 className="font-semibold text-sm text-foreground">Media Assets</h3>
+                    <div className="space-y-3">
+                      <FileUploader
+                        id="media-file"
+                        label="Media File (Image or Video)"
+                        accept="image/*,video/*"
+                        file={mediaFile}
+                        baseDirectory={activeFolderDir}
+                        onFileSelect={handleMediaFileSelect}
+                      />
+                      {mediaFile && (
+                        <MediaLivePreview
+                          file={mediaFile}
+                          type="media"
+                          srtContent={srtContent}
+                          onClear={() => setMediaFile(null)}
+                          onTrim={isVideoFile(mediaFile) ? () => openTrimmerForExisting("media") : undefined}
+                        />
+                      )}
+                    </div>
+
+                    <div className="space-y-3">
+                      <FileUploader
+                        id="audio-file"
+                        label="Audio Track (MP3)"
+                        accept="audio/mpeg,audio/mp3,audio/*"
+                        file={audioFile}
+                        baseDirectory={activeFolderDir}
+                        onFileSelect={handleAudioFileSelect}
+                      />
+                      {audioFile && (
+                        <MediaLivePreview
+                          file={audioFile}
+                          type="audio"
+                          srtContent={srtContent}
+                          onClear={() => setAudioFile(null)}
+                          onTrim={() => openTrimmerForExisting("audio")}
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border pt-4">
+                    <FormField
+                      control={form.control}
+                      name="enabled"
+                      render={({ field }) => (
+                        <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border border-border p-4 bg-background/50">
+                          <FormControl>
+                            <Checkbox
+                              checked={field.value}
+                              onCheckedChange={field.onChange}
+                            />
+                          </FormControl>
+                          <div className="space-y-1 leading-none">
+                            <FormLabel>Active / Published</FormLabel>
+                            <FormDescription>Toggle to enable public access</FormDescription>
+                          </div>
+                        </FormItem>
+                      )}
                     />
-                  )}
+                    {isVideo && (
+                      <FormField
+                        control={form.control}
+                        name="mute"
+                        render={({ field }) => (
+                          <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border border-border p-4 bg-background/50">
+                            <FormControl>
+                              <Checkbox
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                              />
+                            </FormControl>
+                            <div className="space-y-1 leading-none">
+                              <FormLabel>Mute Video Audio</FormLabel>
+                              <FormDescription>Play only the uploaded audio track</FormDescription>
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+                    )}
+                  </div>
                 </div>
 
-                <div className="space-y-3">
-                  <FileUploader
-                    id="audio-file"
-                    label="Audio Track (MP3)"
-                    accept="audio/mpeg,audio/mp3,audio/*"
-                    file={audioFile}
-                    baseDirectory={activeFolderDir}
-                    onFileSelect={handleAudioFileSelect}
-                  />
-                  {audioFile && (
-                    <MediaLivePreview
-                      file={audioFile}
-                      type="audio"
-                      srtContent={srtContent}
-                      onClear={() => setAudioFile(null)}
-                      onTrim={() => openTrimmerForExisting("audio")}
-                    />
-                  )}
-                </div>
-
-                <div className="space-y-3">
+                {/* Right Column: Subtitles File & Live SRT Studio */}
+                <div className="xl:col-span-7 space-y-4 min-w-0 xl:sticky xl:top-20">
                   <FileUploader
                     id="srt-file"
                     label="Subtitles File (.srt or .txt)"
@@ -751,52 +798,11 @@ export function CreateForm({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border pt-4">
-                <FormField
-                  control={form.control}
-                  name="enabled"
-                  render={({ field }) => (
-                    <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border border-border p-4 bg-background/50">
-                      <FormControl>
-                        <Checkbox
-                          checked={field.value}
-                          onCheckedChange={field.onChange}
-                        />
-                      </FormControl>
-                      <div className="space-y-1 leading-none">
-                        <FormLabel>Active / Published</FormLabel>
-                        <FormDescription>Toggle to enable public access</FormDescription>
-                      </div>
-                    </FormItem>
-                  )}
-                />
-                {isVideo && (
-                  <FormField
-                    control={form.control}
-                    name="mute"
-                    render={({ field }) => (
-                      <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border border-border p-4 bg-background/50">
-                        <FormControl>
-                          <Checkbox
-                            checked={field.value}
-                            onCheckedChange={field.onChange}
-                          />
-                        </FormControl>
-                        <div className="space-y-1 leading-none">
-                          <FormLabel>Mute Video Audio</FormLabel>
-                          <FormDescription>Play only the uploaded audio track</FormDescription>
-                        </div>
-                      </FormItem>
-                    )}
-                  />
-                )}
-              </div>
-
               {/* Inline progress removed — popup overlay used instead */}
             </CardContent>
           </Card>
 
-          <div className="fixed bottom-0 left-0 right-0 z-20 bg-background/95 backdrop-blur-md border-t border-border px-4 py-3 sm:px-6 lg:px-8">
+          <div className="fixed bottom-0 left-0 right-0 z-20 bg-background/95 backdrop-blur-md border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:px-6 lg:px-8">
             <div className="w-full">
               <Button
                 type="submit"
