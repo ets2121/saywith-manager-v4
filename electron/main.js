@@ -2,6 +2,7 @@ const { app, BrowserWindow, shell, ipcMain, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const http = require("http");
+const net = require("net");
 const { autoUpdater } = require("electron-updater");
 
 // Use overlay scrollbars (thin, modern) in Electron's Chromium
@@ -11,8 +12,9 @@ app.commandLine.appendSwitch("enable-blink-features", "OverlayScrollbars");
 let mainWindow = null;
 let httpServer = null;
 
-const PORT = process.env.PORT || 3000;
-const SERVER_URL = `http://localhost:${PORT}`;
+// Dedicated high port for SayWith Manager to avoid conflicts with port 3000/dev servers
+const PREFERRED_PORT = Number(process.env.SAYWITH_PORT || process.env.PORT) || 47832;
+let activeServerUrl = `http://localhost:${PREFERRED_PORT}`;
 
 // Configure autoUpdater
 autoUpdater.autoDownload = true;
@@ -34,18 +36,54 @@ function isServerRunning(url) {
   });
 }
 
-async function startServer() {
-  const running = await isServerRunning(SERVER_URL);
-  if (running) {
-    console.log(`Using existing server at ${SERVER_URL}`);
-    return;
+function isPortFree(port) {
+  return new Promise((resolve) => {
+    const tester = net
+      .createServer()
+      .once("error", () => resolve(false))
+      .once("listening", () => {
+        tester.close(() => resolve(true));
+      })
+      .listen(port, "localhost");
+  });
+}
+
+async function findFreePort(startPort) {
+  for (let port = startPort; port < startPort + 20; port++) {
+    if (await isPortFree(port)) {
+      return port;
+    }
   }
+  // Fallback to an OS-assigned ephemeral port
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once("error", reject);
+    srv.listen(0, "localhost", () => {
+      const addr = srv.address();
+      const port = typeof addr === "object" && addr ? addr.port : startPort;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+async function startServer() {
+  // In dev mode, reuse an explicitly targeted server only if PORT/SAYWITH_PORT was provided
+  if (!app.isPackaged && (process.env.SAYWITH_PORT || process.env.PORT)) {
+    const running = await isServerRunning(activeServerUrl);
+    if (running) {
+      console.log(`Using existing dev server at ${activeServerUrl}`);
+      return activeServerUrl;
+    }
+  }
+
+  const targetPort = await findFreePort(PREFERRED_PORT);
+  activeServerUrl = `http://localhost:${targetPort}`;
 
   const rootDir = app.isPackaged
     ? path.join(process.resourcesPath, "app")
     : path.join(__dirname, "..");
 
-  console.log(`Starting embedded Next.js server from: ${rootDir}`);
+  console.log(`Starting embedded Next.js server from: ${rootDir} on port ${targetPort}`);
 
   // Load .env if present
   try {
@@ -61,28 +99,30 @@ async function startServer() {
 
     httpServer = http.createServer((req, res) => handle(req, res));
     await new Promise((resolve, reject) => {
-      httpServer.listen(PORT, "localhost", (err) => {
+      httpServer.listen(targetPort, "localhost", (err) => {
         if (err) return reject(err);
-        console.log(`SayWith server ready on ${SERVER_URL}`);
+        console.log(`SayWith server ready on ${activeServerUrl}`);
         resolve();
       });
     });
+    return activeServerUrl;
   } catch (err) {
     console.error("Embedded Next.js server error:", err);
     // Development fallback
     if (!app.isPackaged) {
       const { spawn } = require("child_process");
       const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
-      spawn(npmCmd, ["run", "dev"], {
+      spawn(npmCmd, ["run", "dev", "--", "-p", String(targetPort)], {
         cwd: rootDir,
         stdio: "inherit",
         shell: true,
       });
       for (let i = 0; i < 20; i++) {
-        if (await isServerRunning(SERVER_URL)) break;
+        if (await isServerRunning(activeServerUrl)) break;
         await new Promise((r) => setTimeout(r, 600));
       }
     }
+    return activeServerUrl;
   }
 }
 
@@ -257,14 +297,27 @@ async function createWindow() {
   });
 
   // Start internal server if needed
+  let serverUrl = activeServerUrl;
   try {
-    await startServer();
+    serverUrl = await startServer();
   } catch (err) {
     console.error("Server init error:", err);
   }
 
+  // Clear stale HTTP cache, service workers, and CacheStorage so app updates load immediately
+  // (preserves localStorage, indexedDB, cookies, and auth session)
+  try {
+    const ses = mainWindow.webContents.session;
+    await ses.clearCache();
+    await ses.clearStorageData({
+      storages: ["serviceworkers", "cachestorage"],
+    });
+  } catch (err) {
+    console.error("Failed to clear stale Electron cache:", err);
+  }
+
   // Load the app URL
-  await mainWindow.loadURL(SERVER_URL);
+  await mainWindow.loadURL(serverUrl);
   mainWindow.show();
 
   setupAutoUpdater();

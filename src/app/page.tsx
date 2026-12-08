@@ -52,16 +52,39 @@ export default function Home() {
     setMounted(true);
     setNotifVolume(getNotificationVolume());
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker
-          .register("/sw.js")
-          .then((registration) => {
-            console.log("SW registered: ", registration);
-          })
-          .catch((registrationError) => {
-            console.log("SW registration failed: ", registrationError);
+      const isElectronOrLocal =
+        Boolean((window as unknown as { electronAPI?: { isElectron?: boolean } }).electronAPI?.isElectron) ||
+        window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1";
+
+      if (isElectronOrLocal) {
+        // Electron / localhost runs a local Next.js server; unregister any stale SW & caches
+        navigator.serviceWorker.getRegistrations().then((registrations) => {
+          for (const reg of registrations) {
+            reg.unregister();
+          }
+        });
+        if ("caches" in window) {
+          caches.keys().then((names) => {
+            for (const name of names) {
+              if (name.startsWith("saywith-manager-cache")) {
+                caches.delete(name);
+              }
+            }
           });
-      });
+        }
+      } else {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker
+            .register("/sw.js")
+            .then((registration) => {
+              console.log("SW registered: ", registration);
+            })
+            .catch((registrationError) => {
+              console.log("SW registration failed: ", registrationError);
+            });
+        });
+      }
     }
 
     const savedProvider = localStorage.getItem("storageProvider") as StorageProvider;
